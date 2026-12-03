@@ -20,7 +20,9 @@ jobs:
       - name: Test repository management
         run: python -m unittest discover -s tests -v
       - name: Test voice audio processing and input contracts
-        run: python skills/expressive-voice/scripts/test_audio.py
+        run: python -m unittest discover -s skills/expressive-voice/scripts -p 'test_*.py' -v
+      - name: Test microcourse workflow contracts
+        run: python -m unittest discover -s skills/microcourse-studio/tests -v
       - name: Test 3D skill input contracts
         run: python skills/photo-to-3d-diorama/scripts/test_contracts.py
       - name: Test delivery review and batch record isolation

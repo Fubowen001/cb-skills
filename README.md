@@ -50,4 +50,4 @@ photo-to-3d-diorama 包含本机 TripoSplat 高斯生成、分部与细节工具
 
 ## 角色配音
 
-安装 `skills/expressive-voice` 后，可发送“使用 $expressive-voice，设计一个温和低沉的男声，先试一句，再固定音色生成对白”。[本地运行说明](skills/expressive-voice/references/runtime.md)说明依赖与模型准备；[声音预设](skills/expressive-voice/references/presets.md)记录《元日》学生配音的实际来源。参考录音与生成音频保存在各自项目中。
+安装 `skills/expressive-voice` 后，口播默认使用在线 `qwen-audio-3.0-tts-plus` / `longanlingxin`，其他角色从当前服务可用音色中另选并试听。不再下载或运行本地配音模型。[在线运行说明](skills/expressive-voice/references/runtime.md)包含认证、任务配置与旧任务迁移；[声音预设](skills/expressive-voice/references/presets.md)保留历史来源与表演参考。音频保存在各自项目中。

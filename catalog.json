@@ -4,7 +4,7 @@
     {
       "name": "expressive-voice",
       "path": "skills/expressive-voice/SKILL.md",
-      "description": "Create expressive, character-consistent speech with user-defined voices, performance directions and reusable reference audio. Use for narration, animated dialogue, lessons and poetry, including adapting the Yuanri student voice workflow to new roles."
+      "description": "Generate online Qwen narration and character dialogue with consistent selected voices and contextual listening review. Use longanlingxin for default narration; select other character voices separately."
     },
     {
       "name": "microcourse-studio",

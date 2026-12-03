@@ -1,57 +1,36 @@
-# 本地生成
+# 在线 Qwen 配音
 
-自带脚本使用 Apple Silicon 上的 mlx-audio Qwen3-TTS 接口。运行前核对芯片、Python 与可用存储。以下为项目验证过的依赖版本。
+## 服务与认证
+
+当前适配器使用 `qwen-audio-3.0-tts-plus`，口播默认 `longanlingxin`。接口为 `https://token-plan.maas.qianwenaiapi.com/api/v1/services/audio/tts/SpeechSynthesizer`，属于所选 Token Plan 服务，不把其模型名、音色 ID 或认证配置当成其他 Qwen 服务通用配置。
+
+Python 3.9+ 标准库即可在线生成，不需要显卡、MLX、PyTorch、模型权重或 FFmpeg。requirements.txt 仅用于旧音频工具函数及其测试。不要安装本地配音模型作为备用。
+
+认证优先读取当前进程 `TOKEN_PLAN_API_KEY`；Windows 中缺失时读取 `HKCU\Environment\TOKEN_PLAN_API_KEY`。原字符串可能夹带换行或附加说明，脚本仅在内存中执行 `re.findall(r'[A-Za-z0-9._-]{24,}', raw_value)`，取最长匹配项作为单行密钥。没有匹配项则停止；不硬编码长度，不擅自截断。正则匹配不代表服务已经认可该凭证。
+
+禁止打印、回显、写入 manifest 或日志的内容包括原始配置值、Token、Authorization 头、完整请求对象、响应正文及带签名音频 URL。401/403 只输出 `HTTP 401` 或 `HTTP 403` 并立即退出；不自动重试、不更换账号或回退本地模型。下载音频时不携带 API 认证头，请求不自动跟随重定向。
+
+## 配置与执行
 
 ```bash
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r SKILL_DIR/requirements.txt
+python SKILL_DIR/scripts/synthesize.py voice-job.json --validate-only
+python SKILL_DIR/scripts/synthesize.py voice-job.json --out project-audio/take-01
 ```
 
-`SKILL_DIR` 表示安装后的技能目录。把示例 JSON 复制到实际项目，再编辑其中的声音与台词。模型可填写本地目录，或有权访问的 Hugging Face 模型 ID；远程 ID 首次加载会下载权重，先说明所需下载并遵守当前环境网络权限。已有本地模型优先复用。
+`SKILL_DIR` 为技能目录。配置检查无需密钥、联网或付费；真正生成前确认使用的服务与费用范围。输出目录必须是新目录。每完成一句即写入音频与 manifest，中断后查看已完成记录，仅为缺失台词新建补录任务；不要盲目重跑整批。
 
-项目使用过的模型 ID 为 `mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit` 和 `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-4bit`。设计新声音时使用实际可获得的 MLX VoiceDesign 模型目录，不能把 CustomVoice 目录当作 VoiceDesign。
+任务的 `model` 可省略，默认上述在线模型。每个角色写 `kind`、`voice`，可附 `direction`；每句写 `id`、`role`、`text`，可附 `spoken_text`、`delivery`。`candidates` 默认为 1，支持 1–3，计费次数随之增加。
 
-```bash
-.venv/bin/python SKILL_DIR/scripts/synthesize.py voice-job.json --validate-only
-.venv/bin/python SKILL_DIR/scripts/synthesize.py voice-job.json --out project-audio/take-01
-```
+旁白/主持角色用 `kind: narrator`，默认 `longanlingxin`；角色有明确用户选择时填写该 `voice`。教师、学生、其他人物用 `kind: character`，先从当前服务目录选择音色。使用中的角色未选音色时拒绝生成；尚无台词的角色可以暂留 `voice: null`。不将 Vivian、Serena 等旧本地说话人名称自动映射为在线 ID。
 
-输出目录须为新目录，避免覆盖已经听审的结果。每句完成即原子写入 manifest；中断后先查看已有记录，补录时以新任务文件仅列出需要补录的句子。
+## 参数与能力边界
 
-## 三种角色定义
+请求体：`model` 及 `input.text`、`input.voice`、`input.format: wav`、`input.sample_rate: 24000`。以响应 WAV 记录实际采样率与时长，不凭请求值断言服务返回的格式。
 
-`custom` 使用 `speaker` 与 `direction`。`design` 使用 `voice_description` 和 `direction`。这两种模式可在每行填写 `delivery`，补充这句的表演意图。0.6B CustomVoice 不支持这里依赖的情绪指令，应选支持指令的 1.7B 版本。
+`direction`、`delivery` 仅存入听审记录，manifest 明确标记 `performance_notes_sent: false`。当前适配器不发送未经核实的情绪指令、语速、seed、temperature、top_p、参考音频或克隆字段。需要这些能力时先核实所选服务的接口并单独适配，不把台词之外的表演说明拼进朗读文本。
 
-`clone` 配置示例中，参考路径相对于任务 JSON。
+旧任务移除本地 `mode/model/speaker/reference_audio/reference_text/voice_description` 和采样参数，改成顶层在线模型、角色 `kind/voice`。保留原文、发音修正、角色 ID 和表演意图。旧录音可继续复用，但新音色须重新试听，不能声称身份完全一致。
 
-```json
-{
-  "roles": {
-    "student": {
-      "mode": "clone",
-      "model": "models/qwen-base",
-      "reference_audio": "references/student.wav",
-      "reference_text": "与参考音频逐字对应的完整文本。"
-    }
-  },
-  "lines": [
-    {"id": "answer-01", "role": "student", "text": "我明白了！"}
-  ]
-}
-```
+输出为服务原始 WAV，不自动加速、切停顿或归一化；混音在上下文听审后另行处理。不会启动 FFmpeg 等子进程；项目另需调用这类工具时，在 Windows 使用 `CREATE_NO_WINDOW`。
 
-本地模型路径相对任务文件解析；带 `models/`、`./`、`../` 前缀的路径必须真实存在，避免拼错后误当远程模型下载。其他 `owner/model` 形态可作为远程模型 ID。
-
-参考 WAV 由脚本转为单声道、按模型采样率重采样。支持整数 PCM 和浮点 WAV，样本必须有限、可听且未损坏。参考文字须准确。带音乐、混响、多人串话的参考可能污染输出。
-
-## 参数与记录
-
-每句默认一个候选，可在任务中设置 `candidates` 为 1–3。增加候选数需符合当前任务的预算与用户期望。常用起点为 temperature 0.66、top_p 0.88。`seed` 默认 227，各句和候选产生稳定派生种子。`max_tokens` 可显式设置，句子较长时应检查是否截断。
-
-`text` 是展示原文，`spoken_text` 是可选发音输入。记录保存两者。`delivery` 只传给支持表演指令的 custom/design 路径；clone 配置了表演指令会报错，避免静默失效。
-
-manifest 记录模型、参数、参考哈希、原始与整理音频、时长和待听审状态。原始 WAV 保留完整生成结果。整理仅做首尾静音裁剪、最多 3dB 的峰值增益与短边缘淡入淡出，保留句内节奏。音量的最终混音在整段听审后处理。
-
-其他系统可采用官方 Qwen3-TTS 的 PyTorch 后端，须按其当前文档另行配置与验证。本技能自带脚本的执行验证范围为 Apple Silicon。
-
-本次封装已实际执行 CustomVoice 与 Base 的短句生成，并通过音频整理与配置回归测试。VoiceDesign 路径已核对接口，但尚未加载该模型实测。执行成功只证明流程可运行，情绪与音色仍须逐句听审。
+适配器通过模拟响应测试不等于在线鉴权、音色可用性或真人听审已验证。真实验证必须在当前任务允许的调用范围内完成。
