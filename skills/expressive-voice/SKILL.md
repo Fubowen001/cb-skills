@@ -1,36 +1,27 @@
 ---
 name: expressive-voice
-description: Create expressive, character-consistent speech with user-defined voices, performance directions and reusable reference audio. Use for narration, animated dialogue, lessons and poetry, including adapting the Yuanri student voice workflow to new roles.
+description: Generate online Qwen narration and character dialogue with consistent selected voices and contextual listening review. Use longanlingxin for default narration; select other character voices separately.
 ---
 # 有情感的角色配音
 
-把用户定义的音色、说话对象、当下意图和台词一起落实到声音。适用于学生对白、温柔讲述、故事角色、诗歌和其他用户定义的声音。
+使用在线 Qwen TTS `qwen-audio-3.0-tts-plus` 制作口播、对白、讲解与朗诵。默认口播人物为 `longanlingxin`。已有用户指定的角色音色继续沿用；其他人物从当前服务实际支持的音色中选择，不再固定 Vivian、Serena，也不把所有角色都设为口播音色。
 
-## 先明确声音
+本技能不下载或运行本地配音模型，在线失败不自动回退到 MLX、PyTorch、CustomVoice 或 Base。已有录音仍可复用。
 
-复用用户已经选定的音色。新角色记录声音年龄感、音高、音色质感、口音、语速和表达习惯，再记录这一句的情绪与对象。用户说“换一种声音”时更新角色定义；同一角色后续台词沿用已选参考。
+## 选角色与试音
 
-用户希望复现《元日》学生声音时，读取 [项目来源与预设](references/presets.md)。该声音的实际流程是 Qwen3-TTS CustomVoice 的 Vivian 加表演指令生成候选，选定录音后由 Base 模型参考续说。原项目的声音参考属于项目资产，使用用户本地提供的参考包；从预设重新生成会有差异。
+1. 区分旁白/主持口播与剧情人物。口播使用 `kind: narrator`，未指定 `voice` 时采用 `longanlingxin`；其他人物使用 `kind: character`，必须选择有效 `voice` 后才能生成该角色台词。不要编造当前服务的音色 ID；目录不可用时向用户索取已知音色或提供可核实的候选。
+2. 为角色记录年龄感、音色、口音、语速、说话对象与意图。先生成一句有辨识度的短句，放回相应片段试听，再锁定音色。默认每句一个候选，额外调用遵守任务已批准的费用范围。
+3. 在线接口与旧本地模型能力不同。当前适配器只发送模型、文本、音色、WAV 格式与采样率；`direction`、`delivery` 是制作和听审记录，不作为情绪控制参数发送，不承诺参考音频克隆或声音设计。
 
-## 选择生成方式
+## 生成与验收
 
-- 已有音色加情绪指令，用 `custom` 和支持指令的 CustomVoice 1.7B 模型。
-- 需要完全用文字定义新音色，用 `design` 和 VoiceDesign 模型。先生成短候选，再将用户选中的录音交给 `clone` 固定身份。
-- 有已选参考录音、需要角色连续性，用 `clone` 和 Base 模型，配对准确的参考转写。参考中的声音风格会影响输出。Base 路径没有这里可用的逐句情绪指令接口，需更强情绪时先制作并验收同角色的相应情绪参考。
+按[在线运行说明](references/runtime.md)准备认证，从[任务示例](assets/job.example.json)建立项目配置。`python scripts/synthesize.py JOB.json --validate-only` 仅检查配置，不读密钥、不联网。`--out RUN_DIR` 生成到全新目录。
 
-模型类型、说话人目录与接口以实际运行环境为准。使用 [本地运行说明](references/runtime.md) 安装依赖、准备模型和运行脚本。用户指定其他可用后端时沿用其选择，并落实同样的角色与验收要求。Windows/Linux 使用其他后端前核对其原生接口。
+以自然完整的语义句生成；`text` 保存字幕原文，`spoken_text` 仅用于已确认的发音纠正。原始服务 WAV 和 manifest 保存在用户项目内；不上传到技能仓库。补录仅列需要修改的句子，避免重复计费。HTTP 401/403 只报状态码并停止，不重试、不打印服务响应或凭证。
 
-## 生成与筛选
+按[情绪与听感验收](references/performance-and-review.md)检查错漏字、角色身份、情绪、接缝与爆音。ASR 与波形只能辅助定位，不能代替听审。工具不可听音时明确标为 `needs_listening_review`。视频配音放回画面、字幕、音乐与转场中试听；补录后重新对齐口型、字幕与动作。
 
-1. 用 [角色配置示例](assets/job.example.json) 建立任务。先按用户需求试一句有辨识度的对白。默认每句一个候选，确有问题再定向补录；扩大收费服务的消费沿用当前任务批准范围。
-2. 以自然完整的语义句生成，写清“为什么说、对谁说、情绪如何变化”。需要分句时按呼吸与语义划分。固定角色参数与参考，保留种子和模型信息以便追溯。重复种子不能保证身份绝对一致。
-3. `text` 保存展示原文，`spoken_text` 仅在已经确认读音问题时填写。正月、曈曈、屠苏等词逐字核听，字幕继续使用原文；同音字替换仅是特定后端的局部纠音办法。
-4. 本地脚本 `scripts/synthesize.py JOB.json --out RUN_DIR` 输出原始 WAV、轻量整理后的 WAV 和 manifest。生成前可加 `--validate-only`。原始录音保留供复查；句内停顿和气息需结合表演判断。
-5. 按 [情绪与听感验收](references/performance-and-review.md) 检查完整台词、错漏字、声音身份、情绪、接缝与爆音。ASR 和说话人相似度作为定位线索，实际听感由听取音频和用户确认决定；工具不可听音时明确交付待听审。
-6. 为视频或微课生成配音时，把候选放回对应片段，带上前后对白、字幕、背景音乐与转场供用户试听，再决定替换范围。纯音频项目交付连贯对白试听。用户要求师生同步读时，只保留自然换气，不增加单独等学生重复的留白。
+## 续作与迁移
 
-## 交付与续作
-
-交付可播放音频、角色定义、所选候选及仍需修正的点。参考录音、原始台词、模型权重与运行输出留在项目目录。用户选择的参考与对应转写一同保存，后续补录继续引用。用户尚未听审的候选标记为 `needs_listening_review`。
-
-本技能含学生、教师、诗人讲述与朗诵示范预设，以及好奇、惊喜、温暖、顿悟和祝愿等表演方法。它们来自项目制作流程，具体声音由用户定义与试听选择。
+交付可播放音频、角色音色 ID、候选编号与待修正项。沿用已选角色与发音修正。`references/presets.md` 的[历史预设说明](references/presets.md)只保留旧项目来源与表演参考，不是本地安装入口，也不证明新在线音色与旧录音相同。

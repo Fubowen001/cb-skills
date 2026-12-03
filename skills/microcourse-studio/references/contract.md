@@ -15,3 +15,5 @@
 {"status":"prepared","plan":{"batch_id":"b01","operation":"sample","model":"服务实际模型ID","resolution":"最低可用档","items":[{"shot":"S02","seconds":4,"count":1}],"quote_max":12},"approval":{"fingerprint":"待生成","user_message":"","ceiling":12}}
 ```
 金额仅是语法示例。--batch-fingerprint 打印待审报价指纹；向用户列全内容后记录批准，再执行 --action paid。无预报价用 null，批准记录必须含 accept_actual=true，默认只准备一条一次；额外批量须重新议定。请求ID、目标账号/空间、参考文件摘要、服务返回参数、计费单位等放入 plan 一并冻结。执行者先独占项目写锁、重新校验、原子持久化 status=submitting 及唯一提交ID，然后才发请求，其他执行者不得再投递。accepted/unknown 查原ID，succeeded 保存结果和账本，failed 标记服务是否受理并回到审阅。脚本仅做离线检查，不承担锁、交易、服务端授权或身份认证。定稿审批后 --action import；草稿真实打开且证据齐全后 --action deliver。
+
+**配音配置**　可选 `voice` 对象记录 provider、model、narrator_voice 与 character_voices（角色 ID 到已选音色 ID 的映射）。默认与边界见[配音约定](voice.md)。此配置与角色表应纳入分镜包的 tech_audio_plan 或附加文件，使音色变更进入版本指纹；当前离线门禁不验证远程音色可用性。
