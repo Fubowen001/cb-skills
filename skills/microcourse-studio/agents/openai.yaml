@@ -1,0 +1,4 @@
+interface:
+  display_name: "微课工作室"
+  short_description: "说一句课题就能开工，按需制作讲稿、互动网页或视频，自动选检查项"
+  default_prompt: "用 $microcourse-studio 按我给的课题或附件做一节微课。"
