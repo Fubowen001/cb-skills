@@ -25,4 +25,4 @@ description: 跨学科微课制作与返修。用于旧课反向验收、选题�
 
 **执行边界**　按[工种与接口](references/atoms.md)选用可验证的绘制、合成、录屏或编辑手段。不下载、不运行本地模型。新配音只用阿里云在线千问，口播默认 `longanlingxin`，见[配音约定](references/voice.md)。每次计费调用遵守[积分与调度规则](references/credits.md)。已获授权的范围内继续执行，无需逐项重复询问。需要用户审定时写明版本、可打开的材料、已验与未验项、需要决定的事。“继续”只有明确对应上一项具体审批时才算同意。
 
-**检查工具**　在技能目录运行 `python scripts/check.py PROJECT/manifest.json --action storyboard` 等既有版本检查。可用[对时检查](references/cues.md)核验录音、字幕、动作与答案时机。要检查漏句、漏拍和跨区域遮挡，给检查器传入单独审定的预期表。两个检查用途不同，均不能证明画面清晰、读音正确或剪映可编辑。运行条件、媒体检查和测试见[验收与评估](references/evaluation.md)。
+**检查工具**　在技能目录运行 `python scripts/check.py PROJECT/manifest.json --action storyboard` 等版本检查。配音前用[逐字稿预检](references/voice.md)复算字数、字幕和时长预算。制作中用[对时检查](references/cues.md)核验原速录音、字幕、角色和揭晓时机。对照独立预期表检查落位与报数、接手操作、放大窗内的完整读数。检查只覆盖已采集的证据。实际清晰度、读音和原生编辑仍须实测。运行条件、媒体检查和测试见[验收与评估](references/evaluation.md)。

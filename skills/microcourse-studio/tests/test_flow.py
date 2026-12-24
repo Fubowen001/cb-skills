@@ -13,7 +13,7 @@ class FlowTests(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)
-        self.m=json.loads((SKILL/'assets/project.example.json').read_text())
+        self.m=json.loads((SKILL/'assets/project.example.json').read_text(encoding="utf8"))
         self.m['shots']=[{'id':'A','start':0,'end':120,'route':'external'},
                          {'id':'B','start':120,'end':10800,'route':'local'}]
         for stage,roles in REQUIRED.items():

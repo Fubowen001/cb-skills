@@ -109,18 +109,22 @@ class MediaTests(unittest.TestCase):
             argv = ["check_media.py", str(video), "--manifest", str(spec)]
             config = dict(width=80, height=60, fps=30, duration_frames=10,
                           video_sha256=hashlib.sha256(video.read_bytes()).hexdigest())
-            with patch.object(sys, "argv", argv), patch.object(subprocess, "check_output") as run:
+            with patch.object(sys, "argv", argv), patch.object(subprocess, "check_output") as run, \
+                    patch.object(check_media, "check_audio", return_value=333.333) as audio:
                 for flag, mapping in ((True, "0:a"), (False, "0:a?")):
+                    audio.reset_mock()
                     config["audio_required"] = flag
                     spec.write_text(json.dumps(config), encoding="utf8")
                     run.side_effect = [b"YUV4MPEG2 W80 H60 F30:1", "frame=10\nprogress=end"]
                     check_media.main()
                     self.assertIn(mapping, run.call_args.args[0])
+                    self.assertEqual(audio.called, flag)
                 run.reset_mock()
                 video.write_bytes(b"other")
                 with self.assertRaisesRegex(ValueError, "SHA-256"):
                     check_media.main()
                 run.assert_not_called()
+                audio.assert_not_called()
 
 
 if __name__ == "__main__":

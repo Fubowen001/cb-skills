@@ -15,7 +15,7 @@ def names(seq):
     return isinstance(seq, list) and seq and all(map(name, seq)) and len(set(seq)) == len(seq)
 
 
-def check_clearances(data, rules):
+def measured_boxes(data):
     # Compare only named pairs. It is valid for the stage to contain a nested diagram.
     boxes = defaultdict(list)
     for c in data.get("captions", []):
@@ -29,6 +29,10 @@ def check_clearances(data, rules):
         records.sort(key=lambda r: r["start"])
         require(all(a["end"] <= b["start"] for a, b in zip(records, records[1:])),
                 "同名区域在同一帧有多个框，请区分对象")
+    return boxes
+
+
+def check_clearances(boxes, rules):
     hits = 0
     for rule in rules:
         require(isinstance(rule, list) and len(rule) == 3, "净距需填两个区域名和最小像素数")
@@ -53,9 +57,85 @@ def check_clearances(data, rules):
     return hits
 
 
+def interval(row, limit):
+    a, b = row["start"], row["end"]
+    require(type(a) is int and type(b) is int and 0 <= a < b <= limit, "检查区间无效")
+    return a, b
+
+
+def coverage(rows, key, start, end):
+    """Require observations for the whole requested window, including both edges."""
+    cursor = start
+    for row in rows:
+        if row["end"] <= cursor:
+            continue
+        require(row["start"] <= cursor, f"{key} 第 {cursor} 帧缺少实测")
+        stop = min(end, row["end"])
+        yield cursor, stop, row
+        cursor = stop
+        if cursor == end:
+            return
+    raise ValueError(f"{key} 第 {cursor} 帧缺少实测")
+
+
+def check_contains(boxes, rules, limit):
+    require(isinstance(rules, list) and rules, "包含关系为空")
+    for row in rules:
+        require(isinstance(row, dict) and set(row) == {"outer", "inner", "start", "end"},
+                "包含关系需指定外框、内容及区间")
+        outer, inner = row["outer"], row["inner"]
+        require(names([outer, inner]), "包含关系的区域名无效")
+        start, end = interval(row, limit)
+        # Split on changes to either box, without expanding long holds into frames.
+        outside = coverage(boxes[outer], outer, start, end)
+        inside = coverage(boxes[inner], inner, start, end)
+        a, b, window = next(outside)
+        u, v, content = next(inside)
+        while True:
+            x, y, w, h = window["box"]
+            l, t, width, height = content["box"]
+            require(x <= l and y <= t and l+width <= x+w and t+height <= y+h,
+                    f"第 {max(a, u)} 帧 {outer} 裁切 {inner}")
+            split = min(b, v)
+            if split == end:
+                break
+            if b == split:
+                a, b, window = next(outside)
+            if v == split:
+                u, v, content = next(inside)
+    return len(rules)
+
+
+def check_states(data, rules):
+    """Match observed constant runs to independently required state windows."""
+    observed = data.get("states", [])
+    require(isinstance(observed, list) and isinstance(rules, list) and rules, "状态需提供实测和预期列表")
+    runs = defaultdict(list)
+    for group in (observed, rules):
+        for row in group:
+            require(isinstance(row, dict) and set(row) == {"name", "value", "start", "end"}
+                    and name(row["name"]) and (type(row["value"]) in (int, bool) or name(row["value"])),
+                    "状态需填名称、起止帧和整数、布尔或非空文本值")
+            interval(row, data["duration_frames"])
+    for row in observed:
+        runs[row["name"]].append(row)
+    for key, rows in runs.items():
+        rows.sort(key=lambda r: r["start"])
+        require(all(a["end"] <= b["start"] for a, b in zip(rows, rows[1:])),
+                f"{key} 同帧有多条实测状态")
+    for rule in rules:
+        key, wanted = rule["name"], rule["value"]
+        for start, _, row in coverage(runs[key], key, rule["start"], rule["end"]):
+            actual = row["value"]
+            require(type(actual) is type(wanted) and actual == wanted,
+                    f"第 {start} 帧 {key} 应为 {wanted}，实测 {actual}")
+    return len(rules)
+
+
 def compare(data, expected):
     """Called after basic interval, target, beat, disclosure and rectangle validation."""
-    known = {"cue_ids", "one_speaker", "beats", "captions", "events", "clearances", "wav_ids", "sync"}
+    known = {"cue_ids", "one_speaker", "beats", "captions", "events", "clearances",
+             "wav_ids", "sync", "roles", "targets", "states", "contains"}
     require(isinstance(expected, dict) and expected and set(expected) <= known,
             "预期表为空或有未知字段")
     cues = {c["cue_id"]: c for c in data.get("cues", [])}
@@ -63,13 +143,21 @@ def compare(data, expected):
     for key in ("cue_ids", "events", "wav_ids"):
         if key in expected:
             require(names(expected[key]), key + " 需非空、不重复的名称列表")
-    for key in ("beats", "captions"):
+    for key in ("beats", "captions", "roles", "targets"):
         if key in expected:
             require(isinstance(expected[key], dict) and expected[key] and set(expected[key]) <= cues.keys(),
                     key + " 缺少对应的台词编号")
     if "cue_ids" in expected:
         require(list(cues) == expected["cue_ids"], "台词清单缺失、多出或乱序")
+        starts = [cue["start"] for cue in cues.values()]
+        require(starts == sorted(starts), "台词实际开口顺序与审定顺序不符")
         stats["cue_ids"] = len(cues)
+    for key, field in (("roles", "role"), ("targets", "actual_target")):
+        if key in expected:
+            for tag, wanted in expected[key].items():
+                require(name(wanted) and cues[tag].get(field) == wanted,
+                        f"{tag} {field} 与审定值 {wanted} 不符")
+            stats[key] = len(expected[key])
     if "one_speaker" in expected:
         require(expected["one_speaker"] is True and cues, "独白或对话互斥检查需要台词和 true")
         ordered = sorted(cues.values(), key=lambda c: c["start"])
@@ -100,10 +188,13 @@ def compare(data, expected):
             for ref, actual in zip(cuts, groups[key]):
                 if isinstance(ref, str):
                     ref = {"text": ref}
-                require(isinstance(ref, dict) and set(ref) <= {"text","min_frame"}
+                require(isinstance(ref, dict) and set(ref) <= {"text", "min_frame", "max_frame"}
                         and ref.get("text") == actual["text"], f"{key} 字幕与审定分句不符")
                 gate = ref.get("min_frame", 0)
                 require(type(gate) is int and 0 <= gate <= actual["start"], f"{key} 字幕提前揭晓")
+                latest = ref.get("max_frame", data["duration_frames"] - 1)
+                require(type(latest) is int and actual["start"] <= latest < data["duration_frames"],
+                        f"{key} 字幕起点过晚或最迟帧无效")
         stats["caption_lines"] = len(expected["captions"])
     found = defaultdict(list)
     for e in data.get("events", []):
@@ -129,8 +220,14 @@ def compare(data, expected):
             span = max(times.values()) - min(times.values())
             require(span <= rule[0], f"各处首次出现相差 {span} 帧，超过 {rule[0]} 帧，{times}")
         stats["sync_groups"] = len(groups)
+    if "states" in expected:
+        stats["state_windows"] = check_states(data, expected["states"])
+    if "clearances" in expected or "contains" in expected:
+        boxes = measured_boxes(data)
     if "clearances" in expected:
         rules = expected["clearances"]
         require(isinstance(rules, list) and rules, "净距列表为空")
-        stats["compared_intervals"] = check_clearances(data, rules)
+        stats["compared_intervals"] = check_clearances(boxes, rules)
+    if "contains" in expected:
+        stats["containment_windows"] = check_contains(boxes, expected["contains"], data["duration_frames"])
     return stats

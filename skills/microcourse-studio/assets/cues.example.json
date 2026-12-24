@@ -8,6 +8,7 @@
     {"name": "舞台", "start": 0, "end": 180, "box": [0, 0, 1280, 640]},
     {"start": 90, "end": 180, "box": [0, 640, 160, 80]},
     {"name": "点名", "start": 20, "end": 40, "box": [110, 50, 30, 30]},
+    {"name": "放大刻度", "start": 20, "end": 40, "box": [166, 66, 72, 36]},
     {"name": "浮窗", "start": 20, "end": 41, "box": [150, 60, 140, 60]}
   ],
   "allow_from": {"distance": 120},
@@ -16,14 +17,19 @@
      "expected_target": "P", "actual_target": "P"},
     {"cue_id": "count", "shot_id": "S01", "start": 90, "end": 150,
      "spoken_frames": [90, 105, 120], "action_frames": [90, 105, 120]},
-    {"cue_id": "answer", "shot_id": "S01", "start": 150, "end": 180,
+    {"cue_id": "answer", "shot_id": "S01", "start": 150, "end": 180, "role": "助教",
      "reveals": "distance"}
   ],
   "captions": [
     {"cue_id": "ask", "start": 0, "end": 60, "text": "看着点 P，它向右移了几格？", "box": [240, 650, 800, 60]},
     {"cue_id": "count", "start": 90, "end": 120, "text": "一、二……", "box": [440, 650, 400, 60]},
     {"cue_id": "count", "start": 120, "end": 150, "text": "三！", "reveals": "distance", "box": [504, 650, 272, 60]},
-    {"cue_id": "answer", "start": 150, "end": 180, "text": "向右移了三格。", "reveals": "distance", "box": [440, 650, 400, 60]}
+    {"cue_id": "answer", "start": 150, "end": 180, "role": "助教", "text": "向右移了三格。", "reveals": "distance", "box": [440, 650, 400, 60]}
+  ],
+  "states": [
+    {"name": "点所在格", "start": 105, "end": 120, "value": 2},
+    {"name": "点所在格", "start": 120, "end": 180, "value": 3},
+    {"name": "原图可见", "start": 0, "end": 180, "value": true}
   ],
   "events": [
     {"frame": 90, "kind": "第一格"},
