@@ -6,7 +6,7 @@
 
 项目文件夹独立于 Skill。复用 assets/project.example.json，确认输入后再运行。选题是必填信息；已有风格、主题、字体必须复用。学科、学段、时长、目标、设备、画幅、用途不全时先提出明确假设并随内容包送审。示例参数不沿用到新课。批准前不能把估计当用户要求。竞赛文件、版本、素材授权和评分细则只有用户提供或能核实时才引用。
 
-**机器字段**　version=1。brief 中 subject、audience、topic、theme、style、objective 为非空文本；fonts 含 title/body/caption，可扩展 pinyin/math。fps、width、height、duration_frames 均为正整数。时间统一用整数帧，起点含、终点不含。shots 数组按实际展示时间排列，例 {"id":"S01","start":0,"end":180,"route":"local"}。route 取 still/local/external。混合镜拆成独立展示区间，叠化重合只归属一个主镜；待付费占位保留 external 表示规划占比，结算时用真实成片更新并标注计划值或实际值。
+**机器字段**　version=1。brief 中 subject、audience、topic、theme、style、objective 为非空文本；fonts 含 title/body/caption，可按[字体组](fonts.md)增加 heading、group 和 pinyin/math。旧项目不补写新字段。fps、width、height、duration_frames 均为正整数。时间统一用整数帧，起点含、终点不含。shots 数组按实际展示时间排列，例 {"id":"S01","start":0,"end":180,"route":"local"}。route 取 still/local/external。混合镜拆成独立展示区间，叠化重合只归属一个主镜；待付费占位保留 external 表示规划占比，结算时用真实成片更新并标注计划值或实际值。
 
 **交付索引**　bundles 的每一项是“产物角色 → 项目内非空文件相对路径”的字典。content 要 outline/script/transcript；board 要 frames/shot_script/transcript/design/tech_audio_plan；prototype 要 browser/timeline；final 要 browser/video/transcript/qa；editor 要 draft/sources/import_qa。加入所有影响审阅的输入、单张分镜图、声音参考、共享样式、网页资源和实际媒体为额外键，或交含全套依赖的版本化压缩包。只有索引而没有被引用的文件不能冻结完整版本。审阅交付前实际打开文件，空壳或链接占位不得列作成品。
 
