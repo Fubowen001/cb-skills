@@ -1,0 +1,8 @@
+{
+  "runs": ["compact-class"],
+  "overlay": {"targets": 2, "gap": 4, "motion": ["arc", "tip"]},
+  "retry": {
+    "success": ["3", "2"], "invalid": ["3", "12"],
+    "wrong": ["1", "2"], "reset": ["", ""], "from_trace": true
+  }
+}
