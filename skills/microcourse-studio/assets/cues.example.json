@@ -5,8 +5,10 @@
   "duration_frames": 180,
   "caption_zone": [0, 640, 1280, 80],
   "protected": [
-    {"start": 0, "end": 180, "box": [0, 0, 1280, 640]},
-    {"start": 90, "end": 180, "box": [0, 640, 160, 80]}
+    {"name": "舞台", "start": 0, "end": 180, "box": [0, 0, 1280, 640]},
+    {"start": 90, "end": 180, "box": [0, 640, 160, 80]},
+    {"name": "点名", "start": 20, "end": 40, "box": [110, 50, 30, 30]},
+    {"name": "浮窗", "start": 20, "end": 41, "box": [150, 60, 140, 60]}
   ],
   "allow_from": {"distance": 120},
   "cues": [
@@ -18,15 +20,17 @@
      "reveals": "distance"}
   ],
   "captions": [
-    {"start": 0, "end": 60, "text": "看着点 P，它向右移了几格？", "box": [240, 650, 800, 60]},
-    {"start": 90, "end": 120, "text": "一、二……", "box": [440, 650, 400, 60]},
-    {"start": 120, "end": 150, "text": "三！", "reveals": "distance", "box": [504, 650, 272, 60]},
-    {"start": 150, "end": 180, "text": "向右移了三格。", "reveals": "distance", "box": [440, 650, 400, 60]}
+    {"cue_id": "ask", "start": 0, "end": 60, "text": "看着点 P，它向右移了几格？", "box": [240, 650, 800, 60]},
+    {"cue_id": "count", "start": 90, "end": 120, "text": "一、二……", "box": [440, 650, 400, 60]},
+    {"cue_id": "count", "start": 120, "end": 150, "text": "三！", "reveals": "distance", "box": [504, 650, 272, 60]},
+    {"cue_id": "answer", "start": 150, "end": 180, "text": "向右移了三格。", "reveals": "distance", "box": [440, 650, 400, 60]}
   ],
   "events": [
     {"frame": 90, "kind": "第一格"},
     {"frame": 105, "kind": "第二格"},
     {"frame": 120, "kind": "第三格落点", "reveals": "distance"},
+    {"frame": 120, "kind": "输入框到三", "reveals": "distance"},
+    {"frame": 120, "kind": "字幕到三", "reveals": "distance"},
     {"frame": 150, "kind": "助教提示", "reveals": "distance"}
   ]
 }

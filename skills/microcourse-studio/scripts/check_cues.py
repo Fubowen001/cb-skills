@@ -4,6 +4,7 @@ import hashlib
 import json
 import sys
 import wave
+from check_expectations import compare
 from pathlib import Path
 
 
@@ -148,11 +149,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cues", type=Path)
     parser.add_argument("--manifest", type=Path)
+    parser.add_argument("--expect", type=Path, help="独立审定的预期表")
     args = parser.parse_args()
     try:
         data = json.loads(args.cues.read_text(encoding="utf-8-sig"))
         manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig")) if args.manifest else None
         result = validate(data, args.cues.parent, manifest)
+        result["expectations"] = None
+        if args.expect:
+            expected = json.loads(args.expect.read_text(encoding="utf-8-sig"))
+            result["expectations"] = compare(data, expected)
     except (ValueError, KeyError, TypeError, AttributeError, OSError, EOFError, wave.Error, RuntimeError) as e:
         print(json.dumps({"check": "blocked", "reason": str(e) or type(e).__name__}, ensure_ascii=False))
         return 2

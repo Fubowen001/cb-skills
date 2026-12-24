@@ -1,0 +1,13 @@
+{
+  "cue_ids": ["ask", "count", "answer"],
+  "one_speaker": true,
+  "beats": {"count": 3},
+  "captions": {
+    "ask": ["看着点 P，它向右移了几格？"],
+    "count": ["一、二……", {"text": "三！", "min_frame": 120}],
+    "answer": ["向右移了三格。"]
+  },
+  "events": ["第一格", "第二格", "第三格落点", "助教提示"],
+  "sync": [[0, "第三格落点", "输入框到三", "字幕到三"]],
+  "clearances": [["舞台", "$captions", 10], ["点名", "浮窗", 0]]
+}
