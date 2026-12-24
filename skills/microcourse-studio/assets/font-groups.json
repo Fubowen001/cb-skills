@@ -1,0 +1,20 @@
+{
+  "2": {
+    "label": "画报童趣",
+    "folder": "字体2",
+    "files": {
+      "title": "字魂画报体(1).ttf",
+      "heading": "字魂童年快乐体(2).ttf",
+      "body": "字小魂温暖童稚体(3).ttf"
+    }
+  },
+  "4": {
+    "label": "圆润活泼",
+    "folder": "fonts-group4",
+    "files": {
+      "title": "01-H1-ZCOOL-KuaiLe.ttf",
+      "heading": "02-H2-ChillRoundF.ttf",
+      "body": "03-Body-Xiaolai.ttf"
+    }
+  }
+}

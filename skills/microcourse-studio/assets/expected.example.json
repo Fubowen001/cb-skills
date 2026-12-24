@@ -1,0 +1,20 @@
+{
+  "cue_ids": ["ask", "count", "answer"],
+  "one_speaker": true,
+  "roles": {"answer": "助教"},
+  "targets": {"ask": "P"},
+  "states": [
+    {"name": "点所在格", "start": 120, "end": 180, "value": 3},
+    {"name": "原图可见", "start": 20, "end": 40, "value": true}
+  ],
+  "contains": [{"outer": "浮窗", "inner": "放大刻度", "start": 20, "end": 40}],
+  "beats": {"count": 3},
+  "captions": {
+    "ask": ["看着点 P，它向右移了几格？"],
+    "count": ["一、二……", {"text": "三！", "min_frame": 120, "max_frame": 120}],
+    "answer": ["向右移了三格。"]
+  },
+  "events": ["第一格", "第二格", "第三格落点", "助教提示"],
+  "sync": [[0, "第三格落点", "输入框到三", "字幕到三"]],
+  "clearances": [["舞台", "$captions", 10], ["点名", "浮窗", 0]]
+}
