@@ -25,6 +25,31 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(self.selected([]), self.selected(["draft"]))
         self.assertTrue({"01", "05", "06"} <= self.selected([]))
 
+    def test_course_expands_to_one_film_and_live_classroom(self):
+        result = plan(["course"])
+        self.assertEqual(result["products"], ["video", "web"])
+        self.assertEqual(result, plan(["web", "video"], ["flow", "handoff"]))
+        self.assertEqual(result, plan(["course", "web", "video"], ["flow"]))
+        self.assertEqual(result["web_checks"], ["flow"])
+        ids = self.selected(["course"])
+        self.assertTrue({"01", "增1", "19", "21", "增5", "27", "32", "34", "36"} <= ids)
+        self.assertFalse({"14", "23", "24", "25", "38", "39"} & ids)
+        self.assertNotIn("experiment", result["features"])
+        self.assertNotIn("capture", result["features"])
+
+    def test_course_respects_signed_scope_and_limited_requests(self):
+        with self.assertRaisesRegex(ValueError, "combined"):
+            plan(["course"], brief={"presentation": "film"})
+        combined = {"presentation":"combined", "narration":False}
+        review = plan(["course"], mode="review", brief=combined)
+        self.assertTrue(review["read_only"])
+        self.assertNotIn("narration", review["features"])
+        self.assertIn("handoff", review["features"])
+        self.assertNotIn("增5", self.selected(["video"]))
+        self.assertNotIn("增5", self.selected(["draft"]))
+        self.assertNotIn("34", self.selected(["web"], ["handoff"]))
+        self.assertIn("38", self.selected(["course", "editor"]))
+
     def test_script_has_learning_checks_without_production(self):
         self.assertEqual(plan(["script"])["stages"], ["00", "01"])
         self.assertTrue({"01", "05", "06", "07"} <= self.selected(["script"]))
