@@ -112,4 +112,35 @@ function setup(options = {}) {
   assert.equal(await c.resume(), true)
   assert.equal(live.frame, 88)
 }
+{
+  const speech = {
+    fps: 25,
+    cues: [{cue_id:'A', start:5, end:26}, {cue_id:'B', start:30, end:50}],
+    read: s => ({audioMs:s.at, cueId:s.cue}),
+  }
+  const {controls:c, live, status} = setup({adapter:{
+    speech,
+    branch: (name, before, now) => ({...now, at:Number(name), cue:'B'}),
+  }})
+  Object.assign(live, {cue:'A', at:880})
+  assert.equal(await c.resume(), true)
+  c.pause()
+  assert.equal(await c.resume(), true) // exactly the same syllable
+  c.takeover()
+  live.line[1] = 6
+  assert.equal(await c.resume('branch', '1350'), false) // inside B
+  assert.equal(await c.resume('branch', '1020'), false) // tail of A
+  assert.equal(c.mode, 'teacher')
+  assert.equal(status().starts, 2)
+  assert.equal(await c.resume('branch', '1100'), true)
+  assert.equal(live.at, 1100)
+  assert.equal(c.work.line[1], 6)
+  c.takeover()
+  live.at = 1340
+  assert.equal(await c.resume(), false) // changed seek despite a compatible diagram
+  speech.fps = 30
+  speech.cues[1] = {cue_id:'B', start:125, end:180}
+  assert.equal(await c.resume('branch', String(125000/30 + 1)), false)
+  assert.equal(await c.resume('branch', String(125000/30)), true)
+}
 console.log('Classroom playback and handoff checks passed')

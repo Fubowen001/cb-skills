@@ -40,7 +40,7 @@ python scripts/plan.py video --mode repair --focus speech --features narration
 python scripts/plan.py web video editor --mode retro --features overlay retry capture narration detail archive
 ```
 
-course 展开为 web 与 video，自动加入 flow 与 handoff。是否实录、有人声、需要实验、剪映或打包分别按要求启用。网页能自动讲完整课且允许教师接管时，单独制作该入口用 web --features flow handoff。已有时间轴可用 --manifest 只读[项目约定](contract.md)，不写回文件。影片与分镜按实际文字角色选排版检查，影片按人声声明选择听审。完全无字用空列表。无旁白仍可有音效。缺省字段保留旧合同要求。独立课堂页按自身内容选择，配音加 narration。网页与影片不同时分开规划。只给课题无需清单。web_checks 给出适用的[网页核验方法](web.md)，另需由 AI 做实际操作和取证。
+course 展开为 web 与 video，自动加入 flow 与 handoff。整课默认连续讲解并启用 narration，明确无旁白才省略。实录、实验、剪映或打包按需启用。网页能自动讲完整课且允许教师接管时，单独制作该入口用 web --features flow handoff。已有时间轴可用 --manifest 只读[项目约定](contract.md)，不写回文件。影片与分镜按实际文字角色选排版检查，影片按人声声明选择听审。完全无字用空列表。无旁白仍可有音效。缺省字段保留旧合同要求。独立课堂页按自身内容选择，配音加 narration。网页与影片不同时分开规划。只给课题无需清单。完整交付走[统一验收](delivery.md)，plan 只选检查项，不能代替实测。web_checks 给出适用的[网页核验方法](web.md)，另需由 AI 做实际操作和取证。
 
 用 create 做新任务，review 做只读检查，retro 追查历史问题，repair 仅改授权范围。局部审查或返修可加 --focus，按读音 speech、版式 layout、交互 interaction 或交付路径 delivery 缩小范围。上游知识或答案变化时撤掉局部限制，按引用关系复查。看到其他重大问题要记录，不能自行扩大修改范围。
 

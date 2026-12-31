@@ -1,7 +1,24 @@
+function canEnter(speech, anchor, target, route) {
+  const {audioMs, cueId} = speech.read(target)
+  if (!Number.isFinite(audioMs) || audioMs < 0) return false
+  if (route !== 'branch') {
+    const held = speech.read(anchor)
+    return audioMs === held.audioMs && cueId === held.cueId
+  }
+  const at = Math.round(audioMs * 1000)
+  const next = speech.cues.find(c => Math.round(c.end * 1e6 / speech.fps) > at)
+  if (!next || !cueId || next.cue_id !== cueId) return false
+  const wait = Math.round(next.start * 1e6 / speech.fps) - at
+  return wait >= 0 && wait <= 2000000
+}
+
 // One controller per live classroom. The adapter owns the scene and the media clock.
-export function createClassroom({read, freeze, play, compatible = () => false, branch}) {
+export function createClassroom({read, freeze, play, compatible = () => false, branch, speech}) {
   if (![read, freeze, play, compatible].every(f => typeof f === 'function') ||
       (branch !== undefined && typeof branch !== 'function')) throw Error('请核对课堂适配器')
+  if (speech !== undefined && (!Number.isInteger(speech?.fps) || speech.fps <= 0 ||
+      !Array.isArray(speech.cues) || !speech.cues.length || typeof speech.read !== 'function'))
+    throw Error('请核对原声时间轴')
   let mode = 'paused', run = null
   let anchor, work = null, retry = null
   function snapshot(value) {
@@ -42,6 +59,7 @@ export function createClassroom({read, freeze, play, compatible = () => false, b
         if (matched == null || matched === false) return false
         target = snapshot(matched)
       } else return false
+      if (speech && !canEnter(speech, anchor, target, route)) return false
       work = live
     }
     const current = new AbortController()

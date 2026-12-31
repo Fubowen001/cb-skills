@@ -2,6 +2,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SKILL=Path(__file__).resolve().parents[1]
@@ -10,15 +11,20 @@ from check import REQUIRED, digest, validate
 
 class FlowTests(unittest.TestCase):
     def setUp(self):
+        # This suite isolates signatures and cost approvals. Actual media has its own tests.
+        quality = patch("check.validate_delivery", return_value={})
+        self.quality = quality.start()
+        self.addCleanup(quality.stop)
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)
         self.m=json.loads((SKILL/'assets/project.example.json').read_text(encoding="utf8"))
-        self.m['shots']=[{'id':'A','start':0,'end':120,'route':'external'},
-                         {'id':'B','start':120,'end':10800,'route':'local'}]
+        self.m['brief']['animation_request']='TEST explicit existing commission'
+        self.m['shots']=[{'id':'A','start':0,'end':120,'route':'external','visual':'commissioned'},
+                         {'id':'B','start':120,'end':10800,'route':'local','visual':'web'}]
         for stage,roles in REQUIRED.items():
             files={}
-            for key in roles:
+            for key in (*roles, *{'board':['sample'], 'prototype':['expect','scene']}.get(stage, [])):
                 name=stage+'-'+key
                 (self.root/name).write_text(name)
                 files[key]=name
@@ -42,6 +48,38 @@ class FlowTests(unittest.TestCase):
     def test_complete(self):
         for stage in ('content','storyboard','prototype','refine','paid','import','deliver'):
             self.assertEqual(self.call(stage)['check'],'pass')
+    def test_no_generated_animation_by_default(self):
+        self.m['brief'].pop('animation_request')
+        self._fixture_approval('content')
+        with self.assertRaisesRegex(ValueError,'动画'):
+            self._fixture_approval('board')
+        self.m['shots'][0].update(route='local',visual='puppet')
+        with self.assertRaisesRegex(ValueError,'画面'):
+            self._fixture_approval('board')
+        self.m['shots'][0]['visual']='geometry'
+        self._fixture_approval('board')
+        self.assertEqual(self.call('prototype')['check'],'pass')
+
+    def test_retime_after_actual_voice_keeps_content_and_visual_approval(self):
+        self.m['duration_frames'] += 10
+        self.m['shots'][-1]['end'] += 10
+        self.assertEqual(self.call('refine')['check'],'pass')
+        self.blocked('paid')
+        self.blocked('final')
+        self.m['shots'][-1]['visual']='footage'
+        self.blocked('prototype')
+
+    def test_old_and_new_deliveries_both_need_checks(self):
+        for action in ('final','import','deliver'):
+            self.quality.side_effect=ValueError('实测失败')
+            with self.assertRaisesRegex(ValueError,'实测失败'):
+                self.call(action)
+        with self.assertRaisesRegex(ValueError,'实测失败'):
+            self._fixture_approval('final')
+
+    def test_combined_board_needs_real_sample(self):
+        self.m['bundles']['board'].pop('sample')
+        self.blocked('prototype')
     def test_film_needs_playable_preview_but_no_browser(self):
         self.m['brief']['presentation']='film'
         self.blocked('storyboard')  # Scope change invalidates the earlier approval.
@@ -95,7 +133,7 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(self.call('paid')['check'],'pass')
         self.m['shots'][0]['end'] = 119
         self.m['shots'][1]['start'] = 119
-        self.blocked('prototype')
+        self.blocked('paid')
 
     def test_final_without_editor_still_checks_approval_issues_and_sources(self):
         self._silent_film()
@@ -143,7 +181,7 @@ class FlowTests(unittest.TestCase):
                 self._fixture_approval(stage)
 
     def test_title_only_and_narration_are_independent(self):
-        self.m['brief'].update(text_roles=['title'], fonts={'title':'黑体'})
+        self.m['brief'].update(text_roles=['title'], fonts={'title':'黑体','group':'custom','reason':'指定标题字'})
         self.blocked('storyboard')
         self._fixture_approval('content')
         self.assertEqual(self.call('storyboard')['check'],'pass')

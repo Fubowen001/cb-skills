@@ -1,4 +1,4 @@
-"""Read-only lookup of local typefaces. Optional per-role cmap preflight with fontTools."""
+"""Locate registered font sets and compare glyph coverage on actual course text."""
 import argparse
 import hashlib
 import json
@@ -74,6 +74,7 @@ def resolve(group, roots, extra=None):
 
 def inspect_group(found, texts=None):
     paths = found["paths"]
+    custom = found["group"] == "custom"
     if texts is not None and (not isinstance(texts, dict) or not texts or texts.keys() - paths.keys()
                               or not all(isinstance(t, str) and t.strip() for t in texts.values())):
         raise ValueError("请按 title、heading、body 或 caption 提供非空实测文字")
@@ -83,7 +84,7 @@ def inspect_group(found, texts=None):
         TTFont = None
     files = {}
     measured = {}
-    for role in ROLES:
+    for role in paths if custom else ROLES:
         path = paths[role]
         with path.open("rb") as stream:
             if stream.read(4) not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
@@ -104,18 +105,31 @@ def inspect_group(found, texts=None):
                 if not cmap:
                     raise ValueError("无字符映射表")
                 for key, text in (texts or {}).items():
-                    if key == role or (role == "body" and key == "caption"):
-                        missing = dict.fromkeys(c for c in text if not c.isspace()
-                                                and cmap.get(ord(c)) in (None, ".notdef"))
-                        measured[key] = {"missing": "".join(missing)}
+                    if key == role or (not custom and role == "body" and key == "caption"):
+                        chars = "".join(dict.fromkeys(c for c in text if not c.isspace()))
+                        missing = "".join(c for c in chars if cmap.get(ord(c)) in (None, ".notdef"))
+                        measured[key] = {"missing": missing, "characters": chars}
         except Exception as exc:
             raise ValueError("无法解析字体 " + path.name) from exc
     coverage = "未测"
     if measured:
         coverage = "缺字" if any(item["missing"] for item in measured.values()) else "所给文字有映射"
     return {"group": found["group"], "label": found["label"], "files": files,
-            "caption_role": "body", "checked": measured,
+            "caption_role": "caption" if custom else "body", "checked": measured,
             "coverage": coverage}
+
+
+def compare(roots, texts, extra=None):
+    candidates = {}
+    for group in catalog(extra):
+        try:
+            candidates[group] = inspect_group(resolve(group, roots, extra), texts)
+        except ValueError as exc:
+            candidates[group] = {"error": str(exc)}
+        except OSError as exc:
+            candidates[group] = {"error": type(exc).__name__}
+    return {"candidates": candidates, "covered": [
+        key for key, record in candidates.items() if record.get("coverage") == "所给文字有映射"]}
 
 
 def main():
@@ -124,19 +138,36 @@ def main():
     cli.add_argument("--root", type=Path, action="append")
     cli.add_argument("--extra", type=Path)
     cli.add_argument("--text", type=Path)
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--compare", action="store_true", help="对照各组的实际文字覆盖")
+    mode.add_argument("--custom", type=Path, help="单独指定或补字的角色到字体文件映射")
     args = cli.parse_args()
     saved = Path.home() / ".config" / "microcourse-studio" / "font-groups.json"
     extra = args.extra or (saved if saved.is_file() else None)
     try:
-        if args.group is None:
+        roots = args.root or [Path.cwd() / "fonts", Path.home() / "Downloads"]
+        if args.compare or args.custom:
+            if args.group or not args.text:
+                cli.error("比较或自选字体时请提供 --text 并省略组号")
+            texts = obj(args.text)
+            if args.compare:
+                result = compare(roots, texts, extra)
+            else:
+                config = obj(args.custom)
+                if not all(isinstance(v, str) and v.strip() for v in config.values()):
+                    cli.error("请按文字用途列出字体文件")
+                paths = {key: args.custom.parent / value for key, value in config.items()}
+                result = inspect_group({"group": "custom", "label": "自选", "paths": paths}, texts)
+        elif args.group is None:
             if args.text or args.root:
                 cli.error("指定目录或实测文字时须选组")
             result = catalog(extra)
         else:
-            roots = args.root or [Path.cwd() / "fonts", Path.home() / "Downloads"]
             result = inspect_group(resolve(args.group, roots, extra),
                                    obj(args.text) if args.text else None)
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        if args.compare:
+            return 0 if result["covered"] else 2
         if args.text and result["coverage"] != "所给文字有映射":
             return 2
     except (OSError, ValueError) as exc:

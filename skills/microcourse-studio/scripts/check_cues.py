@@ -64,7 +64,7 @@ def audio_check(a, folder, fps, start, end, label):
     return samples, rate
 
 
-def validate(data, folder, manifest=None, *, expected=None):
+def validate(data, folder, manifest=None, *, expected=None, allow_cross_cut=False):
     keys = ("fps", "width", "height", "duration_frames")
     require(all(number(data[k], 1) for k in keys), "画幅、帧率和总帧数须为正整数")
     if manifest is not None:
@@ -114,7 +114,8 @@ def validate(data, folder, manifest=None, *, expected=None):
         start, end = interval(cue, tag)
         if manifest is not None:
             shot = shots.get(cue.get("shot_id"))
-            require(shot and shot["start"] <= start < end <= shot["end"], f"{tag} 镜号或区间不符")
+            require(shot and shot["start"] <= start < shot["end"] and
+                    (allow_cross_cut or end <= shot["end"]), f"{tag} 镜号或区间不符")
         reveal(cue, start, tag)
         if "expected_target" in cue or "actual_target" in cue:
             wanted = cue.get("expected_target")

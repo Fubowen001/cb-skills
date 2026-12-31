@@ -33,7 +33,8 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(result["web_checks"], ["flow"])
         ids = self.selected(["course"])
         self.assertTrue({"01", "增1", "19", "21", "增5", "27", "32", "34", "36"} <= ids)
-        self.assertFalse({"14", "23", "24", "25", "38", "39"} & ids)
+        self.assertTrue({"14", "增4", "29"} <= ids)
+        self.assertFalse({"23", "24", "25", "38", "39"} & ids)
         self.assertNotIn("experiment", result["features"])
         self.assertNotIn("capture", result["features"])
 

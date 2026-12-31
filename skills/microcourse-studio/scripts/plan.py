@@ -56,8 +56,7 @@ def plan(products, features=(), mode="create", focus=None, brief=None):
         raise ValueError("任务或局部复查范围无效")
     if "guide" in p and (len(p) > 1 or f or focus):
         raise ValueError("模板单独选用，不触发制作")
-    # Expand the complete lesson to concrete deliverables. No genre, audio,
-    # screen recording or authoring application is implied by this shorthand.
+    # A course defaults to spoken teaching. Do not infer a genre, recorder or editor.
     course = "course" in p
     if course:
         p.remove("course")
@@ -69,6 +68,8 @@ def plan(products, features=(), mode="create", focus=None, brief=None):
     if brief is not None and not (visual or "voice" in p):
         raise ValueError("本轮不使用时间轴，无需导入项目声明")
     has_text = True
+    if brief is None and film and web and "handoff" in f and "silent" not in f:
+        f.add("narration")
     if brief is not None:
         roles, declared_voice, presentation = brief_scope(brief)
         if course and presentation == "film":

@@ -2,8 +2,11 @@
 import argparse
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
+
+from check_delivery import validate_delivery
 
 # Only editable delivery needs editor sources. A film still needs final approval.
 LEVELS = {"content": 0, "storyboard": 1, "prototype": 2, "refine": 3, "paid": 3,
@@ -57,7 +60,12 @@ def timeline(m):
                 and s["end"] > cursor, "gap/overlap/invalid frame boundary")
         require(s["route"] in ("local","external","still"), "unknown route")
         if s["route"] == "external":
+            require(string(m["brief"].get("animation_request")) and s.get("visual") == "commissioned",
+                    "默认禁止外部动画，只有用户明确另行指定才可规划")
             paid_frames += s["end"] - cursor
+        elif m["version"] == 2 or "visual" in s:
+            choices = ("still",) if s["route"] == "still" else ("web", "geometry", "footage")
+            require(s.get("visual") in choices, f"{s['id']} 画面来源不合规，使用静帧、教学图形或实录")
         cursor = s["end"]
     require(cursor == m["duration_frames"], "timeline duration mismatch")
     return {"external_seconds": paid_frames / m["fps"], "external_ratio": paid_frames / cursor}
@@ -75,21 +83,38 @@ def brief_scope(b):
     return roles, narration, presentation
 
 def validate(m, folder, action, inspect=None):
-    require(type(m["version"]) is int and m["version"] == 1, "unsupported manifest version")
+    require(type(m["version"]) is int and m["version"] in (1, 2), "unsupported manifest version")
+    current = m["version"] == 2
     b = m["brief"]
     require(all(string(b[k]) for k in ("subject","audience","topic","theme","style","objective")), "incomplete brief")
     roles, narration, presentation = brief_scope(b)
     fonts = b.get("fonts", {})
     require(isinstance(fonts, dict) and all(string(fonts.get(r)) for r in roles), "missing font role")
+    if current and roles:
+        group = fonts.get("group")
+        require(string(group) and (group.isdecimal() or
+                (group == "custom" and string(fonts.get("reason")))), "请记录实测字体组或指定字体依据")
+    require(type(b.get("records_answers", False)) is bool, "records_answers must be boolean")
+    if narration and (current or "voice" in m):
+        voice = m["voice"]
+        require(voice.get("provider") == "online-qwen" and string(voice.get("model"))
+                and voice["model"].lower().startswith("qwen"), "新配音仅使用阿里云在线千问")
     require(all(positive(m[k]) for k in ("width","height","fps","duration_frames")), "invalid media spec")
     require(isinstance(m["open_issues"],list), "invalid issue list")
     require(action in STAGES, "unknown action")
-    signature = digest([b, m["width"],m["height"],m["fps"],m["duration_frames"]])
+    # V2 freezes pedagogy and visual choices before actual speech determines frame positions.
+    signature = digest([b, m["width"],m["height"],m["fps"],
+                        {"version": 2} if current else m["duration_frames"]])
     count = list(REQUIRED).index(inspect)+1 if inspect else LEVELS[action]
     metrics = {}
+    checked = {}
     for stage in list(REQUIRED)[:count]:
         files = m["bundles"][stage]
         required = set(REQUIRED[stage])
+        if current and stage == "board":
+            required.add("sample")
+        if current and stage == "prototype":
+            required.update(("scene", "expect"))
         # Keep all stages, and fingerprint even optional files if provided.
         if not narration:
             required.difference_update(("transcript", "tech_audio_plan"))
@@ -101,10 +126,19 @@ def validate(m, folder, action, inspect=None):
         if stage == "board":
             metrics = timeline(m)
         hashes = fingerprint(folder, files)
+        checked[stage] = hashes
         if stage == "final" and presentation == "combined":
             require(hashes["browser"][1] != hashes["video"][1],
                     "the live classroom and standalone film need distinct artifacts")
-        signature = digest([signature, stage, hashes, m["shots"] if stage == "board" else None])
+        if stage == "final":
+            metrics["quality"] = validate_delivery(m, folder, checked, roles, narration, presentation == "combined")
+        scope = None
+        if stage == "board":
+            scope = m["shots"] if not current else [
+                {k:v for k,v in s.items() if k not in ("start", "end")} for s in m["shots"]]
+        if stage == "prototype" and current:
+            scope = [m["duration_frames"], m["shots"], m.get("voice")]
+        signature = digest([signature, stage, hashes, scope])
         if stage == inspect:
             return {"stage":stage, "fingerprint":signature, **metrics}
         if stage in ("content","board","final"):
@@ -140,14 +174,14 @@ def main():
     group.add_argument("--batch-fingerprint",action="store_true")
     args=parser.parse_args()
     try:
-        m=json.loads(args.manifest.read_text(encoding="utf8"))
+        m=json.loads(args.manifest.read_text(encoding="utf-8-sig"))
         if args.batch_fingerprint:
             result=validate(m,args.manifest.parent,"refine","prototype")
             result={"batch_fingerprint":digest([result["fingerprint"],m["batch"]["plan"]])}
         else:
             result=validate(m,args.manifest.parent,args.action or "content",args.fingerprint)
         print(json.dumps(result,ensure_ascii=False))
-    except (ValueError,KeyError,TypeError,AttributeError,OSError) as error:
+    except (ValueError,KeyError,TypeError,AttributeError,IndexError,ImportError,OSError,subprocess.SubprocessError) as error:
         print(json.dumps({"check":"blocked","reason":str(error)},ensure_ascii=False))
         return 2
     return 0
