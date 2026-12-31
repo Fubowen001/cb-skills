@@ -1,0 +1,5 @@
+[
+  {"id":"ask","role":"老师","tts_text":"看着这个点，它向右移了几格？","captions":["看着点 P，它向右移了几格？"]},
+  {"id":"count","role":"学生","tts_text":"一、二……三！","captions":["一、二……","三！"]},
+  {"id":"answer","role":"助教","tts_text":"向右移了三格。","captions":["向右移了三格。"]}
+]

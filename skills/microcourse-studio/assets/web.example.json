@@ -1,0 +1,21 @@
+{
+  "runs": [{
+    "id": "compact-class",
+    "overlay": [
+      {"frame": 3, "phase": "hover",   "targets": 2, "panelGap": 8, "textGap": 15, "edgeGap": 2, "inset": 4},
+      {"frame": 4, "phase": "press",   "targets": 2, "panelGap": 8, "textGap": 15, "edgeGap": 2, "inset": 4},
+      {"frame": 5, "phase": "motion",  "targets": 2, "panelGap": 7, "textGap": 14, "edgeGap": 1, "inset": 4, "arcGap": 15, "tipGap": 18, "arcPanelGap": 9, "tipPanelGap": 12},
+      {"frame": 6, "phase": "motion",  "targets": 2, "panelGap": 6, "textGap": 13, "edgeGap": 0, "inset": 4, "arcGap": 11.5, "tipGap": 10, "arcPanelGap": 5.5, "tipPanelGap": 4},
+      {"frame": 7, "phase": "motion",  "targets": 2, "panelGap": 7, "textGap": 14, "edgeGap": 1, "inset": 4, "arcGap": 15, "tipGap": 16, "arcPanelGap": 9, "tipPanelGap": 10},
+      {"frame": 9, "phase": "settled", "targets": 2, "panelGap": 8, "textGap": 15, "edgeGap": 2, "inset": 4}
+    ],
+    "retry": [
+      {"step": "success", "values": ["3", "2"],  "board": "goal",   "feedback": "success",  "success": true,  "trail": true},
+      {"step": "edit",    "values": ["3", "12"], "board": "goal",   "feedback": "previous", "success": false, "trail": true},
+      {"step": "invalid", "values": ["3", "12"], "board": "origin", "feedback": "invalid",  "success": false, "trail": false},
+      {"step": "wrong",   "values": ["1", "2"],  "board": "other",  "feedback": "wrong",    "success": false, "trail": false},
+      {"step": "retry",   "values": ["3", "2"],  "board": "goal",   "feedback": "success",  "success": true,  "trail": false},
+      {"step": "reset",   "values": ["", ""],    "board": "origin", "feedback": "neutral",  "success": false, "trail": false}
+    ]
+  }]
+}
