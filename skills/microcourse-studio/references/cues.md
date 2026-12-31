@@ -7,7 +7,7 @@ python scripts/check_cues.py assets/cues.example.json
 python scripts/check_cues.py PROJECT/cues.json --manifest PROJECT/manifest.json
 ```
 
-先复制[样例](../assets/cues.example.json)，改为本课的 `fps`、`width`、`height`、`duration_frames`。时间统一为从 0 开始的全片整数帧，包含 `start`，不包含 `end`。提供项目清单时核对这四项及每条台词的 `shot_id` 和区间。跨镜长句可不传清单，另查跨镜衔接。总时长和分镜连续性仍用 [check.py](../scripts/check.py) 检查。
+先复制[样例](../assets/cues.example.json)，改为本课的 `fps`、`width`、`height`、`duration_frames`。时间统一为从 0 开始的全片整数帧，包含 `start`，不包含 `end`。提供项目清单时核对这四项及每条台词的 `shot_id` 和区间。单查时跨镜长句可不传清单，另查衔接。统一验收允许整句跨镜，shot_id 填首帧所在镜号。总时长和分镜连续性仍用 [check.py](../scripts/check.py) 检查。
 
 只填适用的组。基础模式的 `cues`、`captions`、`events` 至少有一组非空。指定 `--expect` 时也可以单独检查 `states` 或 `protected` 及其对应规则。先从审定脚本取预期值，再从实际播放、渲染日志、字幕文件或录屏取实测值。用同一张计划表回填两列查不出偏差。
 

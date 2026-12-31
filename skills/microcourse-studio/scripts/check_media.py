@@ -40,6 +40,10 @@ def main():
     args = parser.parse_args()
     with open(args.manifest, encoding="utf8") as stream:
         spec = json.load(stream)
+    print(json.dumps(validate_media(args.video, spec)))
+
+
+def validate_media(video, spec):
     required = spec.get("audio_required", False)
     if type(required) is not bool:
         raise ValueError("audio_required must be boolean")
@@ -49,13 +53,13 @@ def main():
         raise ValueError("audio_end_tolerance_ms requires audio_required=true and a nonnegative integer")
     if "video_sha256" in spec:
         digest = hashlib.sha256()
-        with open(args.video, "rb") as stream:
+        with open(video, "rb") as stream:
             for chunk in iter(lambda: stream.read(1048576), b""):
                 digest.update(chunk)
         if digest.hexdigest() != spec["video_sha256"]:
             raise ValueError("video does not match approved SHA-256")
     decoder = [os.environ.get("FFMPEG", "ffmpeg"), "-hide_banner", "-nostdin",
-               "-xerror", "-i", args.video]
+               "-xerror", "-i", str(video)]
     audio_end = None
     if required:
         video_ms = Fraction(spec["duration_frames"] * 1000) / Fraction(spec["fps"])
@@ -72,10 +76,10 @@ def main():
     expected = tuple(spec[k] for k in ("width", "height", "fps", "duration_frames"))
     if actual != expected or summary["progress"] != "end":
         raise ValueError(f"expected {expected}; found {actual}")
-    print(json.dumps({"check":"pass","width":actual[0],"height":actual[1],"fps":str(fps),
+    return {"check":"pass","width":actual[0],"height":actual[1],"fps":str(fps),
                       "frames":actual[3],"audio_required":required,
                       "audio_end_ms":audio_end,"audio_end_tolerance_ms":tolerance,
-                      "video_hash_checked":"video_sha256" in spec,"scope":"declared frame rate, dimensions, decode and frame count"}))
+                      "video_hash_checked":"video_sha256" in spec,"scope":"declared frame rate, dimensions, decode and frame count"}
 
 if __name__ == "__main__":
     try:

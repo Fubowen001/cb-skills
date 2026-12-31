@@ -10,7 +10,7 @@ const source = readFileSync(new URL('../assets/classroom.mjs', import.meta.url))
 const url = 'data:text/javascript;base64,' + source.toString('base64')
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined})
 
-async function exercise(touch, unattended = false) {
+async function exercise(touch, unattended = false, branch = false) {
   const page = await browser.newPage({offline:true, hasTouch:touch, isMobile:touch,
     viewport: touch ? {width:390, height:780} : {width:1280, height:720}})
   page.setDefaultTimeout(10000)
@@ -22,7 +22,8 @@ async function exercise(touch, unattended = false) {
     <output>●</output>
     <button id="start">播放或继续</button><button id="hold">暂停</button>
     <button id="take">接管</button><button id="edit">变更落点</button>
-    <button id="restore">保留作品，回到演示</button>`)
+    <button id="restore">保留作品，回到演示</button>
+    <button id="cut">从动作位置接入</button><button id="phrase">从完整句接入</button>`)
   await page.evaluate(async moduleURL => {
     const {createClassroom} = await import(moduleURL)
     const bytes = new Uint8Array(44 + 8000 * 4)
@@ -41,7 +42,7 @@ async function exercise(touch, unattended = false) {
       clock.load()
     })
     const dot = document.querySelector('output')
-    let lane = 0, result = null, raf
+    let lane = 0, result = null, raf, resumedAt
     const render = () => {
       dot.style.transform = 'translate(' + Math.round(clock.currentTime * 60) + 'px,' + lane + 'px)'
     }
@@ -51,6 +52,7 @@ async function exercise(touch, unattended = false) {
       async play(state, signal) {
         lane = state.lane
         if (clock.currentTime !== state.time) clock.currentTime = state.time
+        resumedAt = clock.currentTime
         render()
         await clock.play()
         function tick() {
@@ -61,6 +63,11 @@ async function exercise(touch, unattended = false) {
         tick()
       },
       compatible: (a,b) => a.lane === b.lane,
+      speech: {
+        fps: 25, cues: [{cue_id:'question', start:0, end:45}, {cue_id:'proof', start:50, end:90}],
+        read: s => ({audioMs: s.time * 1000, cueId:s.cue}),
+      },
+      branch: (name, before, now) => ({...now, time:name === 'cut' ? 2.25 : 2, cue:'proof'}),
     })
     clock.onended = () => { render(); ctrl.pause() }
     document.querySelector('#start').onclick = async () => { result = await ctrl.resume() }
@@ -70,10 +77,12 @@ async function exercise(touch, unattended = false) {
       if (ctrl.mode === 'teacher') { lane = -6; render() }
     }
     document.querySelector('#restore').onclick = async () => { result = await ctrl.resume('restore') }
+    for (const name of ['cut', 'phrase'])
+      document.querySelector('#'+name).onclick = async () => { result = await ctrl.resume('branch', name) }
     window.measure = () => ({
       mode:ctrl.mode, at:clock.currentTime, paused:clock.paused, ended:clock.ended,
       x:dot.getBoundingClientRect().x, y:dot.getBoundingClientRect().y,
-      lane, saved:ctrl.work?.lane, result,
+      lane, saved:ctrl.work?.lane, result, resumedAt,
     })
   }, url)
   const press = id => touch ? page.tap('#'+id) : page.click('#'+id)
@@ -119,12 +128,17 @@ async function exercise(touch, unattended = false) {
   assert.equal(conflicted.mode, 'teacher')
   assert.equal(conflicted.result, false)
   assert.equal(conflicted.at, taken.at)
-  await press('restore')
+  if (branch) {
+    await press('cut')
+    assert.deepEqual(await sample(), conflicted)
+    await press('phrase')
+  } else await press('restore')
   await page.waitForFunction(() => window.measure().mode === 'playing')
   const resumed = await sample()
   assert.equal(resumed.saved, -6)
-  assert.equal(resumed.lane, 0)
-  assert.ok(resumed.at >= taken.at-0.01 && resumed.at < taken.at+1)
+  assert.equal(resumed.lane, branch ? -6 : 0)
+  if (branch) assert.equal(resumed.resumedAt, 2)
+  else assert.ok(resumed.at >= taken.at-0.01 && resumed.at < taken.at+1)
   await page.waitForFunction(() => window.measure().ended && window.measure().mode === 'paused')
   const end = await sample()
   assert.equal(end.at, 4)
@@ -134,7 +148,7 @@ async function exercise(touch, unattended = false) {
 }
 
 try {
-  await Promise.all([exercise(false, true), exercise(false), exercise(true)])
+  await Promise.all([exercise(false, true), exercise(false), exercise(true), exercise(false, false, true)])
   console.log('Classroom handoff and media clock passed in Chromium (mouse and touch emulation)')
 } finally {
   await browser.close()

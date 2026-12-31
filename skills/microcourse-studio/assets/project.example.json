@@ -1,15 +1,19 @@
 {
-  "version": 1,
+  "version": 2,
   "brief": {
     "subject": "数学",
     "audience": "小学三年级",
     "topic": "认识二分之一",
     "theme": "分享一张纸",
     "style": "平面剪纸",
+    "presentation": "combined",
+    "narration": true,
+    "records_answers": false,
     "fonts": {
-      "title": "黑体",
-      "body": "宋体",
-      "caption": "楷体"
+      "group": "4",
+      "title": "ZCOOL KuaiLe",
+      "body": "Xiaolai",
+      "caption": "Xiaolai"
     },
     "objective": "从等分与非等分的两个图中找出二分之一并说明理由"
   },
