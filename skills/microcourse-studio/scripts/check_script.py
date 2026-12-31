@@ -50,14 +50,16 @@ def inspect(lines, *, caption_limit=None, han_only=False, pace=None,
                                           and not c.isspace() for c in spoken)):
             issues.append(f"{tag} 朗读稿缺汉字或有未转写的字符")
         cuts = row.get("captions")
-        if not isinstance(cuts, list) or not cuts or not all(map(text, cuts)):
+        if not isinstance(cuts, list) or not all(map(text, cuts)):
             raise ValueError(f"{tag} 缺少字幕分句")
+        if not cuts and not text(row.get("text")):
+            raise ValueError(f"{tag} 无字幕时须填写原文 text")
         for j, cut in enumerate(cuts, 1):
             lengths.append(len(cut))
             if caption_limit and (len(cut) > caption_limit or cut.splitlines() != [cut]):
                 issues.append(f"{tag} 字幕 {j} 共 {len(cut)} 字符，要求单行且不超过 {caption_limit}")
     result = dict(lines=len(lines), han=sum(counts.values()), roles=dict(counts),
-                  captions=len(lengths), longest_caption=max(lengths), caption_limit=caption_limit,
+                  captions=len(lengths), longest_caption=max(lengths, default=0), caption_limit=caption_limit,
                   han_only=han_only, issues=issues, check="blocked" if issues else "pass")
     if pace is not None:
         missing = counts.keys() - pace.keys()

@@ -1,4 +1,4 @@
-"""Compare browser measurements and retry states against an independent scenario."""
+"""Compare observed interactions and optional specialist measurements with a scenario."""
 import argparse
 import json
 import math
@@ -12,6 +12,46 @@ def require(ok, why):
 
 def finite(value):
     return type(value) is int or (type(value) is float and math.isfinite(value))
+
+
+def flow(samples, spec):
+    """Check observable milestones without imposing a particular UI or answer key."""
+    def named(s):
+        return isinstance(s, str) and bool(s.strip())
+
+    def same(a, b):
+        if isinstance(a, list):
+            return (isinstance(b, list) and len(a) == len(b)
+                    and all(same(x, y) for x, y in zip(a, b)))
+        if finite(a):
+            return finite(b) and a == b
+        return (a is None or isinstance(a, (str, bool))) and type(a) is type(b) and a == b
+
+    require(isinstance(spec, list) and spec, "flow 至少需一个预期步骤")
+    require(isinstance(samples, list), "flow 实测须为数组")
+    seen = set()
+    for i, expected in enumerate(spec):
+        require(isinstance(expected, dict) and set(expected) == {"step", "action", "state"}
+                and named(expected["step"]) and named(expected["action"]),
+                f"flow 第 {i+1} 步需填写 step、action、state")
+        step, action, fields = expected["step"], expected["action"], expected["state"]
+        where = f"flow 第 {i+1} 步 {step}"
+        require(step not in seen, f"{where} 编号重复")
+        seen.add(step)
+        require(isinstance(fields, dict) and fields and all(named(k) for k in fields),
+                f"{where} 须指定至少一个可核对的状态字段")
+        require(i < len(samples), f"{where} 缺少实测")
+        row = samples[i]
+        require(isinstance(row, dict) and row.get("step") == step, f"{where} 缺失或乱序")
+        require(row.get("action") == action, f"{where} 应执行 {action}")
+        state = row.get("state")
+        require(isinstance(state, dict), f"{where} 缺少实测状态")
+        for key, value in fields.items():
+            require(same(value, value), f"{where} {key} 预期值无效")
+            require(key in state, f"{where} 缺少 {key}")
+            require(same(value, state[key]), f"{where} {key} 状态与预期不符")
+    require(len(samples) == len(spec), f"flow 第 {len(spec)+1} 步为未约定的额外记录")
+    return {"steps": len(spec)}
 
 
 def overlay(samples, spec):
@@ -103,7 +143,7 @@ def retry(states, spec):
 
 
 def check(data, plan):
-    checks = {"overlay": overlay, "retry": retry}
+    checks = {"flow": flow, "overlay": overlay, "retry": retry}
     require(isinstance(plan, dict) and {"runs"} < plan.keys() <= {"runs", *checks},
             "预期须有 runs 和至少一类网页检查")
     names = plan["runs"]

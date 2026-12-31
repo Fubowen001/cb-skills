@@ -27,6 +27,23 @@ class DraftTests(unittest.TestCase):
         result = inspect(self.rows[:1], caption_limit=3)
         self.assertEqual((result["captions"], len(result["issues"])), (3, 3))
 
+    def test_uncaptioned_speech_still_counts_and_mixes_with_captioned_lines(self):
+        row = dict(id="a", role="老师", text="第2步。", tts_text="第二步。", captions=[])
+        result = inspect([row], han_only=True, pace={"老师": 3}, caption_limit=1)
+        self.assertEqual((result["check"], result["estimated_seconds"]), ("pass", 1))
+        self.assertEqual((result["captions"], result["longest_caption"]), (0, 0))
+        other = dict(row, id="b", captions=["第2步。"])
+        mixed = inspect([row, other], caption_limit=2)
+        self.assertEqual((mixed["check"], mixed["captions"], mixed["han"]), ("blocked", 1, 6))
+        self.assertEqual(inspect([dict(row, tts_text="第2步。")], han_only=True)["check"], "blocked")
+
+    def test_uncaptioned_speech_needs_both_empty_array_and_original(self):
+        base = dict(id="a", role="老师", tts_text="第二步。")
+        for fields in (dict(text="第2步。"), dict(text="第2步。", captions=None),
+                       dict(captions=[]), dict(captions=[], text=" "), dict(captions=[], text=2)):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                inspect([{**base, **fields}])
+
     def test_forecast_is_per_role_including_only_explicit_extra(self):
         rates = {"学生": 3, "助教": 2}
         result = inspect(self.rows[1:], han_only=True, pace=rates, budget_seconds=5, extra_seconds=1)

@@ -13,6 +13,54 @@ sys.path.insert(0, str(SKILL / "scripts"))
 from check_web import check
 
 
+class InteractionFlow(unittest.TestCase):
+    def setUp(self):
+        self.plan = {"runs": ["touch"], "flow": [
+            {"step": "选卡", "action": "点击乙", "state": {"selected": ["乙"], "shown": False}},
+            {"step": "解释", "action": "输入理由", "state": {"ready": True}},
+            {"step": "交卷", "action": "轻触提交", "state": {"status": "待评", "grade": None}},
+        ]}
+        self.steps = copy.deepcopy(self.plan["flow"])
+        self.actual = {"runs": [{"id": "touch", "flow": self.steps}]}
+
+    def test_touch_and_open_response_need_no_numeric_retry_or_hover(self):
+        self.steps[1]["state"]["unscoredText"] = "我的另一种解释"
+        result = check(self.actual, self.plan)
+        self.assertEqual(result["runs"]["touch"]["flow"]["steps"], 3)
+
+    def test_incomplete_reordered_duplicated_or_excess_measurements(self):
+        a, b, c = self.steps
+        for sequence, why in (([a, b], "第 3 步 交卷"), ([a, c], "第 2 步 解释"),
+                              ([b, a, c], "第 1 步 选卡"), ([a, a, c], "第 2 步 解释"),
+                              ([a, b, c, c], "第 4 步"), ([], "第 1 步 选卡")):
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, "touch .*" + why):
+                self.actual["runs"][0]["flow"] = sequence
+                check(self.actual, self.plan)
+
+    def test_field_types_null_and_action_are_checked(self):
+        for key, value, why in (("action", "直接揭晓", "轻触提交"),
+                                ("state", {"status":"待评"}, "缺少 grade"),
+                                ("state", {"status":"待评","grade":0}, "grade 状态")):
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, "交卷 .*" + why):
+                self.steps[2] = {**self.plan["flow"][2], key: value}
+                check(self.actual, self.plan)
+        self.steps[2] = copy.deepcopy(self.plan["flow"][2])
+        self.steps[0]["state"]["shown"] = 0
+        with self.assertRaisesRegex(ValueError, "选卡 shown"):
+            check(self.actual, self.plan)
+        self.steps[0]["state"]["shown"] = False
+        self.steps[0]["state"]["selected"] = ["甲"]
+        with self.assertRaisesRegex(ValueError, "选卡 selected"):
+            check(self.actual, self.plan)
+
+    def test_invalid_plans_never_pass(self):
+        first = self.plan["flow"][0]
+        for spec in ([], [first, first], [{**first, "state": {}}], [{**first, "action": ""}],
+                     [{**first, "state": {"score": float("nan")}}], [{**first, "typo": 2}]):
+            with self.subTest(spec=spec), self.assertRaises(ValueError):
+                check({"runs": [{"id": "touch", "flow": spec}]}, {"runs": ["touch"], "flow": spec})
+
+
 class WebChecks(unittest.TestCase):
     def setUp(self):
         self.actual, self.plan = (json.loads((SKILL / "assets" / name).read_text(encoding="utf8"))
@@ -24,6 +72,13 @@ class WebChecks(unittest.TestCase):
     def reject(self, why):
         with self.assertRaisesRegex(ValueError, why):
             check(self.actual, self.plan)
+
+    def test_flow_can_supplement_both_specialist_checks(self):
+        self.plan["flow"] = [{"step":"初入", "action":"打开", "state":{"remaining":2}}]
+        self.run["flow"] = copy.deepcopy(self.plan["flow"])
+        check(self.actual, self.plan)
+        self.frames[3]["tipGap"] = -1
+        self.reject("tipGap")
 
     def test_motion_minimum_not_just_endpoints(self):
         measured = check(self.actual, self.plan)["runs"][self.run["id"]]

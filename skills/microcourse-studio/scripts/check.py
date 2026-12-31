@@ -5,7 +5,10 @@ import json
 import sys
 from pathlib import Path
 
-STAGES = ("content", "storyboard", "prototype", "refine", "paid", "import", "deliver")
+# Only editable delivery needs editor sources. A film still needs final approval.
+LEVELS = {"content": 0, "storyboard": 1, "prototype": 2, "refine": 3, "paid": 3,
+          "final": 4, "import": 4, "deliver": 5}
+STAGES = tuple(LEVELS)
 REQUIRED = {
     "content": ("outline", "script", "transcript"),
     "board": ("frames", "shot_script", "transcript", "design", "tech_audio_plan"),
@@ -59,21 +62,42 @@ def timeline(m):
     require(cursor == m["duration_frames"], "timeline duration mismatch")
     return {"external_seconds": paid_frames / m["fps"], "external_ratio": paid_frames / cursor}
 
+def brief_scope(b):
+    """Resolve timeline defaults without changing any previously signed data."""
+    require(isinstance(b, dict), "brief must be an object")
+    roles = b.get("text_roles", ["title", "body", "caption"])
+    require(isinstance(roles, list) and all(string(r) and r == r.strip() and r != "group" for r in roles)
+            and len(set(roles)) == len(roles), "invalid or duplicate text_roles")
+    narration = b.get("narration", True)
+    require(type(narration) is bool, "narration must be a boolean")
+    presentation = b.get("presentation", "combined")
+    require(presentation in ("combined", "film"), "unsupported presentation")
+    return roles, narration, presentation
+
 def validate(m, folder, action, inspect=None):
     require(type(m["version"]) is int and m["version"] == 1, "unsupported manifest version")
     b = m["brief"]
     require(all(string(b[k]) for k in ("subject","audience","topic","theme","style","objective")), "incomplete brief")
-    require(all(string(b["fonts"][k]) for k in ("title","body","caption")), "missing font role")
+    roles, narration, presentation = brief_scope(b)
+    fonts = b.get("fonts", {})
+    require(isinstance(fonts, dict) and all(string(fonts.get(r)) for r in roles), "missing font role")
     require(all(positive(m[k]) for k in ("width","height","fps","duration_frames")), "invalid media spec")
     require(isinstance(m["open_issues"],list), "invalid issue list")
     require(action in STAGES, "unknown action")
     signature = digest([b, m["width"],m["height"],m["fps"],m["duration_frames"]])
-    levels = {"content":0,"storyboard":1,"prototype":2,"refine":3,"paid":3,"import":4,"deliver":5}
-    count = list(REQUIRED).index(inspect)+1 if inspect else levels[action]
+    count = list(REQUIRED).index(inspect)+1 if inspect else LEVELS[action]
     metrics = {}
     for stage in list(REQUIRED)[:count]:
         files = m["bundles"][stage]
-        require(set(REQUIRED[stage]) <= files.keys(), f"incomplete {stage} bundle")
+        required = set(REQUIRED[stage])
+        # Keep all stages, and fingerprint even optional files if provided.
+        if not narration:
+            required.difference_update(("transcript", "tech_audio_plan"))
+        if presentation == "film" and stage in ("prototype", "final"):
+            required.remove("browser")
+            if stage == "prototype":
+                required.add("preview")
+        require(required <= files.keys(), f"incomplete {stage} bundle")
         if stage == "board":
             metrics = timeline(m)
         signature = digest([signature, stage, fingerprint(folder,files), m["shots"] if stage == "board" else None])
@@ -82,7 +106,7 @@ def validate(m, folder, action, inspect=None):
         if stage in ("content","board","final"):
             a = m["approvals"][stage]
             require(a.get("fingerprint") == signature and string(a.get("user_message")), f"missing/stale {stage} approval")
-    if action in ("import","deliver"):
+    if action in ("final","import","deliver"):
         require(not m["open_issues"], "resolve issues or explicitly accept and archive them")
     if action == "paid":
         q = m["batch"]

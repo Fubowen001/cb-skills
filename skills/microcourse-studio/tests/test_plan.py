@@ -154,6 +154,44 @@ class PlanningTests(unittest.TestCase):
             with self.subTest(focus=focus), self.assertRaises(ValueError):
                 plan(products, features, mode, focus)
 
+    def test_open_ended_task_without_numeric_grading(self):
+        result = plan(["web"], ["flow"])
+        self.assertEqual(result["web_checks"], ["flow"])
+        ids = {row["id"] for row in result["checks"]}
+        self.assertIn("19", ids)
+        self.assertFalse(ids & {"22", "23", "24", "25"})
+        self.assertEqual(plan(["script"], ["flow"])["web_checks"], [])
+        self.assertEqual(plan(["video"], ["capture", "flow", "retry"])["web_checks"],
+                         ["flow", "retry"])
+        self.assertEqual(plan(["web"], ["flow"], "repair", "layout")["web_checks"], [])
+
+    def test_animation_without_voice_or_text_keeps_visible_event_checks(self):
+        brief = {"presentation": "film", "text_roles": [], "narration": False}
+        result = plan(["video"], brief=brief)
+        self.assertNotIn("silent", result["features"])  # Sound effects may remain.
+        ids = {row["id"] for row in result["checks"]}
+        self.assertFalse(ids & {"08", "11", "14", "19", "29"})
+        self.assertTrue({"09", "18", "27", "31", "33", "34"} <= ids)
+        self.assertEqual(plan(["video"], ["silent"], brief=brief)["checks"], result["checks"])
+        self.assertNotIn("fonts", brief)
+
+    def test_standalone_web_does_not_inherit_film_tracks(self):
+        for brief in ({}, {"text_roles": [], "narration": True}):
+            self.assertEqual(plan(["web"], ["flow"], brief=brief), plan(["web"], ["flow"]))
+        page = plan(["web"], ["narration"], brief={"narration": False})
+        self.assertIn("15", {r["id"] for r in page["checks"]})
+
+    def test_manifest_respects_authored_scope_and_old_defaults(self):
+        for brief in ({}, {"text_roles":["title"], "narration":True}):
+            ids = {r["id"] for r in plan(["video"], brief=brief)["checks"]}
+            self.assertTrue({"08", "11", "15", "29"} <= ids)
+        self.assertFalse({"08", "29"} & self.selected(["video"], ["silent"]))
+        for features, brief in [(["narration"], {"narration":False}),
+                                (["silent"], {"narration":True}),
+                                ([], {"text_roles":"title"}), ([], {"narration":"false"})]:
+            with self.subTest(brief=brief), self.assertRaises(ValueError):
+                plan(["video"], features, brief=brief)
+
     def test_plan_does_not_inherit_earlier_evidence(self):
         earlier = plan(["web"], ["retry"])
         earlier["checks"][0]["status"] = "通过"

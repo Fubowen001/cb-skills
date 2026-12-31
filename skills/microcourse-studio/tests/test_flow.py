@@ -42,6 +42,139 @@ class FlowTests(unittest.TestCase):
     def test_complete(self):
         for stage in ('content','storyboard','prototype','refine','paid','import','deliver'):
             self.assertEqual(self.call(stage)['check'],'pass')
+    def test_film_needs_playable_preview_but_no_browser(self):
+        self.m['brief']['presentation']='film'
+        self.blocked('storyboard')  # Scope change invalidates the earlier approval.
+        for stage in ('content','board'):
+            fp=validate(self.m,self.root,'content',stage)['fingerprint']
+            self.m['approvals'][stage]['fingerprint']=fp
+        proto=self.m['bundles']['prototype']
+        proto.pop('browser')
+        self.blocked('refine')
+        (self.root/'cut.mp4').write_bytes(b'fixture')
+        proto['preview']='cut.mp4'
+        self.assertEqual(self.call('refine')['check'],'pass')
+        final=self.m['bundles']['final']
+        final.pop('browser')
+        self.m['approvals']['final']['fingerprint']=validate(self.m,self.root,'content','final')['fingerprint']
+        self.assertEqual(self.call('deliver')['check'],'pass')
+        final.pop('qa')
+        self.blocked('deliver')
+    def test_combined_preserves_browser_requirement(self):
+        self.m['bundles']['prototype'].pop('browser')
+        self.blocked('refine')
+    def test_unknown_presentation(self):
+        self.m['brief']['presentation']='automatic'
+        self.blocked('content')
+
+    def _fixture_approval(self, stage):
+        fp = validate(self.m, self.root, 'content', stage)['fingerprint']
+        self.m['approvals'][stage] = {'fingerprint':fp, 'user_message':'TEST fixture approval'}
+
+    def _silent_film(self):
+        brief, bundles = self.m['brief'], self.m['bundles']
+        brief.update(presentation='film', text_roles=[], narration=False)
+        brief.pop('fonts')
+        for stage in ('content','board','final'):
+            bundles[stage].pop('transcript')
+        bundles['board'].pop('tech_audio_plan')
+        bundles['final'].pop('browser')
+        bundles['prototype'].pop('browser')
+        (self.root/'rough.mp4').write_bytes(b'fixture')
+        bundles['prototype']['preview']='rough.mp4'
+
+    def test_silent_film_keeps_approval_chain(self):
+        self._silent_film()
+        for stage, action in [('content','storyboard'),('board','prototype'),('final','import')]:
+            self.blocked(action)
+            self._fixture_approval(stage)
+            self.assertEqual(self.call(action)['check'],'pass')
+        self.assertEqual(self.call('deliver')['check'],'pass')
+        self.blocked('paid')  # Old batch approved for a different scope.
+        self.sign()
+        self.assertEqual(self.call('paid')['check'],'pass')
+        self.m['shots'][0]['end'] = 119
+        self.m['shots'][1]['start'] = 119
+        self.blocked('prototype')
+
+    def test_final_without_editor_still_checks_approval_issues_and_sources(self):
+        self._silent_film()
+        self.m['bundles'].pop('editor')
+        for stage in ('content','board'):
+            self._fixture_approval(stage)
+        self.blocked('final')
+        self._fixture_approval('final')
+        self.assertEqual(self.call('final')['check'], 'pass')
+        self.blocked('deliver')  # Editor delivery preserves its own requirements.
+        self.m['open_issues'] = ['unreadable']
+        self.blocked('final')
+        self.m['open_issues'] = []
+        (self.root/'final-video').write_text('replacement')
+        self.blocked('final')
+
+    def test_final_combined_still_needs_classroom_version(self):
+        self.m['bundles'].pop('editor')
+        self.assertEqual(self.call('final')['check'], 'pass')
+        self.m['bundles']['final'].pop('browser')
+        self.blocked('final')
+
+    def test_silent_film_requires_visual_assets_and_qa(self):
+        self._silent_film()
+        for stage, fields in [('content',['outline','script']), ('board',['frames','shot_script','design']),
+                              ('prototype',['timeline','preview']), ('final',['qa','video'])]:
+            bundle = self.m['bundles'][stage]
+            for field in fields:
+                with self.subTest(stage=stage, field=field):
+                    value = bundle.pop(field)
+                    with self.assertRaisesRegex(ValueError, 'incomplete '+stage+' bundle'):
+                        validate(self.m,self.root,'content',stage)
+                    bundle[field] = value
+            if stage != 'prototype':
+                self._fixture_approval(stage)
+
+    def test_title_only_and_narration_are_independent(self):
+        self.m['brief'].update(text_roles=['title'], fonts={'title':'黑体'})
+        self.blocked('storyboard')
+        self._fixture_approval('content')
+        self.assertEqual(self.call('storyboard')['check'],'pass')
+        self.m['brief']['narration']=False
+        self.blocked('storyboard')
+        self._fixture_approval('content')
+        (self.root/'content-transcript').write_text('new optional file')
+        self.blocked('storyboard')
+
+    def test_no_text_still_needs_voice_when_present_or_unspecified(self):
+        self.m['brief'].update(text_roles=[],fonts={})
+        self.m['bundles']['content'].pop('transcript')
+        for explicit in (False, True):
+            if explicit:
+                self.m['brief']['narration']=True
+            with self.assertRaisesRegex(ValueError,'incomplete content bundle'):
+                self._fixture_approval('content')
+
+    def test_rejects_invalid_role_or_narration_declarations(self):
+        b=self.m['brief']
+        for roles in ('title',None,True,10,{},[''],[' title'],[True],[[]],['group'],
+                      ['title','title'],['title','not-configured']):
+            with self.subTest(roles=roles):
+                b['text_roles']=roles
+                self.blocked('content')
+        b['text_roles']=[]
+        for value in ('false',None,0,1,{},[]):
+            with self.subTest(narration=value):
+                b['narration']=value
+                self.blocked('content')
+        b['narration']=False
+        b['fonts']=None
+        self.blocked('content')
+
+    def test_silent_combined_still_needs_browser(self):
+        self._silent_film()
+        self.m['brief']['presentation']='combined'
+        for stage in ('content','board'):
+            self._fixture_approval(stage)
+        self.blocked('refine')
+
     def test_ratio(self): self.assertEqual(self.call('refine')['external_seconds'],2)
     def test_no_approval(self):
         self.m['approvals'].pop('content');self.blocked('storyboard')

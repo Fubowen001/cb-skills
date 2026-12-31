@@ -5,9 +5,11 @@ from pathlib import Path
 import re
 import sys
 
+from check import brief_scope
+
 REVIEW = Path(__file__).resolve().parents[1] / "assets" / "review.md"
 PRODUCTS = {"draft", "script", "board", "web", "voice", "preview", "video", "editor", "guide"}
-FEATURES = {"overlay", "hint", "retry", "handoff", "experiment", "archive",
+FEATURES = {"flow", "overlay", "hint", "retry", "handoff", "experiment", "archive",
             "silent", "narration", "detail", "capture", "props", "motion", "existing"}
 MODES = {"create", "review", "repair", "retro"}
 # A focused request limits the work, never the approval and evidence requirements.
@@ -46,7 +48,7 @@ def choices(values, allowed):
     return supplied
 
 
-def plan(products, features=(), mode="create", focus=None):
+def plan(products, features=(), mode="create", focus=None, brief=None):
     """Inputs are selected by the assistant, never inferred by matching a teacher's keywords."""
     p = choices(products, PRODUCTS) or {"draft"}
     f = choices(features, FEATURES)
@@ -57,13 +59,25 @@ def plan(products, features=(), mode="create", focus=None):
     film = bool(p & {"preview", "video"})
     web = "web" in p or "capture" in f
     visual = film or web or "board" in p
+    if brief is not None and not (visual or "voice" in p):
+        raise ValueError("本轮不使用时间轴，无需导入项目声明")
+    has_text = True
+    if brief is not None:
+        roles, declared_voice, _ = brief_scope(brief)
+        # A separate classroom page may have different text and audio from the film.
+        if film or "board" in p:
+            has_text = bool(roles)
+        if declared_voice and film:
+            f.add("narration")
+        if not declared_voice and ("voice" in p or (film and "narration" in f)):
+            raise ValueError("本次人声与项目声明冲突，请按版本分别规划")
     speak = "voice" in p or "narration" in f
     old = mode != "create" or "existing" in f or "editor" in p
     if speak and "silent" in f:
         raise ValueError("无声与人声要求冲突，按交付件分别规划")
     if "capture" in f and not film:
         raise ValueError("录制操作仅用于试片或成片，单独验网页请用 web")
-    if f & {"hint", "overlay", "retry", "handoff"} and not web and "board" not in p:
+    if f & {"flow", "hint", "overlay", "retry", "handoff"} and not web and "board" not in p:
         # Design-only briefs can describe a future handoff without making a web page.
         if not p <= {"draft", "script"}:
             raise ValueError("确认交互来自网页还是录屏，避免误启网页制作")
@@ -84,14 +98,16 @@ def plan(products, features=(), mode="create", focus=None):
             include("04")
     if p & {"draft", "script", "board", "web", "preview", "video"}:
         include("01 02 05 06 07")
-    if p & {"script", "board", "preview", "video", "voice"} or speak:
+    if "script" in p or speak:
         include("08")
     if "experiment" in f or speak:
         include("增2")
     if f & {"props", "experiment", "handoff"}:
         include("增1")
     if visual:
-        include("09 11 12")
+        include("09 12")
+        if has_text:
+            include("11")
         if f & {"overlay", "hint"}:
             include("10")
         if f & {"experiment", "props", "capture", "handoff"}:
@@ -119,7 +135,9 @@ def plan(products, features=(), mode="create", focus=None):
         if "handoff" in f:
             include("增5")
     if film:
-        include("27 28 29 30 31")
+        include("27 28 30 31")
+        if speak:
+            include("29")
     if (web or film) and "detail" in f:
         include("增6")
     if "video" in p:
@@ -148,7 +166,10 @@ def plan(products, features=(), mode="create", focus=None):
     selected = [row for row in checklist() if row["id"] in ids]
     if len(selected) != len(ids):
         raise ValueError("检查库与所选规则不匹配")
-    return dict(mode=mode, products=sorted(p), features=sorted(f), focus=focus,
+    # A special-purpose checker is appropriate only when its interaction is present.
+    web_checks = [name for name, item in (("flow", "19"), ("overlay", "23"), ("retry", "24"))
+                  if web and name in f and item in ids]
+    return dict(web_checks=web_checks, mode=mode, products=sorted(p), features=sorted(f), focus=focus,
                 read_only=mode in {"review", "retro"} or "guide" in p,
                 stages=sorted({row["stage"] for row in selected}), checks=selected)
 
@@ -159,8 +180,16 @@ def main():
     cli.add_argument("--features", nargs="+", default=[])
     cli.add_argument("--mode", choices=sorted(MODES), default="create")
     cli.add_argument("--focus", choices=sorted(FOCUS))
+    cli.add_argument("--manifest", type=Path, help="只读现有时间轴的 brief，沿用文字和人声约定")
     try:
-        print(json.dumps(plan(**vars(cli.parse_args())), ensure_ascii=False, indent=2))
+        args = vars(cli.parse_args())
+        manifest = args.pop("manifest")
+        if manifest:
+            project = json.loads(manifest.read_text(encoding="utf-8-sig"))
+            if not isinstance(project, dict) or not isinstance(project.get("brief"), dict):
+                raise ValueError("项目缺少 brief 对象")
+            args["brief"] = project["brief"]
+        print(json.dumps(plan(**args), ensure_ascii=False, indent=2))
     except (ValueError, OSError) as exc:
         cli.error(str(exc))
 
