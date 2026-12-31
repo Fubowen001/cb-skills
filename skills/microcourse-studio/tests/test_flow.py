@@ -112,6 +112,16 @@ class FlowTests(unittest.TestCase):
         (self.root/'final-video').write_text('replacement')
         self.blocked('final')
 
+    def test_labeled_copy_of_film_is_not_a_classroom(self):
+        files = self.m["bundles"]["final"]
+        video = self.root / files["video"]
+        (self.root / files["browser"]).write_bytes(video.read_bytes())
+        with self.assertRaisesRegex(ValueError, "distinct artifacts"):
+            self._fixture_approval("final")
+        files["browser"] = files["video"]
+        with self.assertRaisesRegex(ValueError, "distinct artifacts"):
+            self._fixture_approval("final")
+
     def test_final_combined_still_needs_classroom_version(self):
         self.m['bundles'].pop('editor')
         self.assertEqual(self.call('final')['check'], 'pass')

@@ -12,7 +12,7 @@
 
 **依成品选择要求**　下列三个字段相互独立，由 AI 按本轮实际任务在内容审定前填写。没有声明的旧项目沿用原规则，不补写字段。仅编讲稿或设计课堂活动无需使用时间轴合同。
 
-- `brief.presentation` 默认 combined。只交影片时设为 film，prototype 将 browser 换为 preview（可播放粗剪），保留 timeline。final 去掉 browser，保留 video 和 qa。
+- `brief.presentation` 默认 combined。完整微课用此模式，final 的 video 指向独立完整成片，browser 指向配套 Web 入口，两项不能用同一内容重复登记。qa 分别留存成片播放与[课堂接管](classroom.md)的实际证据。文件不同只证明内容有别，不能证明可接管。明确只交影片时设为 film，prototype 将 browser 换为 preview（可播放粗剪），保留 timeline。final 去掉 browser，保留 video 和 qa。
 - `brief.text_roles` 只列实际显示的文字角色，例如 `["title"]` 或 `["heading","pinyin"]`。名称为非空、不重复的字符串，首尾不留空格。各角色在 brief.fonts 里有对应的非空字体名。group 用于记录[字体组](fonts.md)，不能当作文字角色。完全无字时填 `[]`，可省略 fonts。未声明时按原约定核对 title、body、caption。
 - `brief.narration` 填布尔值。有人声讲述或对白时为 true，默认按 true 处理。明确无人声时设为 false，content、board、final 可省略 transcript，board 还可省略 tech_audio_plan。保留 outline、script（可为无声动作脚本）、frames、shot_script 和 design。没有人声也可能需要音效，请按实际交付独立检查音轨。
 

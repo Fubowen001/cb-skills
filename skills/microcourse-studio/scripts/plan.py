@@ -8,7 +8,7 @@ import sys
 from check import brief_scope
 
 REVIEW = Path(__file__).resolve().parents[1] / "assets" / "review.md"
-PRODUCTS = {"draft", "script", "board", "web", "voice", "preview", "video", "editor", "guide"}
+PRODUCTS = {"course", "draft", "script", "board", "web", "voice", "preview", "video", "editor", "guide"}
 FEATURES = {"flow", "overlay", "hint", "retry", "handoff", "experiment", "archive",
             "silent", "narration", "detail", "capture", "props", "motion", "existing"}
 MODES = {"create", "review", "repair", "retro"}
@@ -56,6 +56,13 @@ def plan(products, features=(), mode="create", focus=None, brief=None):
         raise ValueError("任务或局部复查范围无效")
     if "guide" in p and (len(p) > 1 or f or focus):
         raise ValueError("模板单独选用，不触发制作")
+    # Expand the complete lesson to concrete deliverables. No genre, audio,
+    # screen recording or authoring application is implied by this shorthand.
+    course = "course" in p
+    if course:
+        p.remove("course")
+        p.update(("video", "web"))
+        f.update(("flow", "handoff"))
     film = bool(p & {"preview", "video"})
     web = "web" in p or "capture" in f
     visual = film or web or "board" in p
@@ -63,7 +70,9 @@ def plan(products, features=(), mode="create", focus=None, brief=None):
         raise ValueError("本轮不使用时间轴，无需导入项目声明")
     has_text = True
     if brief is not None:
-        roles, declared_voice, _ = brief_scope(brief)
+        roles, declared_voice, presentation = brief_scope(brief)
+        if course and presentation == "film":
+            raise ValueError("整课包含可接管的 Web 课堂，纯影片请用 video，改版请另存 combined 声明")
         # A separate classroom page may have different text and audio from the film.
         if film or "board" in p:
             has_text = bool(roles)
@@ -176,7 +185,7 @@ def plan(products, features=(), mode="create", focus=None, brief=None):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    cli.add_argument("products", nargs="*", metavar="PRODUCT")
+    cli.add_argument("products", nargs="*", metavar="PRODUCT", help="无参数只拟首稿，course 规划单条完整影片与同课可接管 Web")
     cli.add_argument("--features", nargs="+", default=[])
     cli.add_argument("--mode", choices=sorted(MODES), default="create")
     cli.add_argument("--focus", choices=sorted(FOCUS))

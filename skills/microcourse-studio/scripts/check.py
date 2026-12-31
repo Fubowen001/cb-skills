@@ -100,7 +100,11 @@ def validate(m, folder, action, inspect=None):
         require(required <= files.keys(), f"incomplete {stage} bundle")
         if stage == "board":
             metrics = timeline(m)
-        signature = digest([signature, stage, fingerprint(folder,files), m["shots"] if stage == "board" else None])
+        hashes = fingerprint(folder, files)
+        if stage == "final" and presentation == "combined":
+            require(hashes["browser"][1] != hashes["video"][1],
+                    "the live classroom and standalone film need distinct artifacts")
+        signature = digest([signature, stage, hashes, m["shots"] if stage == "board" else None])
         if stage == inspect:
             return {"stage":stage, "fingerprint":signature, **metrics}
         if stage in ("content","board","final"):
